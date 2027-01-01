@@ -519,9 +519,8 @@ def run_command(brief: Brief, registry: dict[str, Preset], prompt: str) -> str:
         Shell command. Never touches any key.
     """
     refs, _, _ = resolve(brief, registry)
-    args = ["scripts/run.sh", prompt, brief.quality, brief.aspect, *[str(Path(r.path).expanduser()) for r in refs]]
-    cmd = " ".join(shlex.quote(a) for a in args)
-    return f"# run from the skill root: cd {shlex.quote(str(SKILL_DIR))}\n{cmd}"
+    args = [str(Path(__file__).resolve().parent / "run.sh"), prompt, brief.quality, brief.aspect, *[str(Path(r.path).expanduser()) for r in refs]]
+    return " ".join(shlex.quote(a) for a in args)
 
 
 def questionnaire(kind: str) -> str:

@@ -63,6 +63,13 @@ class ChatplaceCliTests(unittest.TestCase):
         self.assertEqual(chatplace.period_clients({"totalClients": {"currentPeriod": 7}}), 7)
         self.assertIsNone(chatplace.period_clients({"x": 1}))
 
+    def test_ref_create_passes_source_tags(self) -> None:
+        code, _, transport = self.run_cli(lambda t, a: {"id": "r"}, "ref-create", "--name", "gayd_ig",
+                                          "--automation-id", "A1", "--slug", "gayd_ig", "--utm", "instagram",
+                                          "--tag-id", "T1", "--tag-id", "T2")
+        self.assertEqual(code, 0)
+        self.assertEqual(transport.args_of("ref_links_create")[0]["tagIds"], ["T1", "T2"])
+
     def test_media_upload_args(self) -> None:
         _, _, transport = self.run_cli(lambda t, a: {"id": "m"}, "media-upload", "https://example.com/a.jpg",
                                        "--platform", "telegram")
@@ -154,6 +161,33 @@ class LinksTests(unittest.TestCase):
         self.assertIn("utm_source=telegram", url)
         self.assertNotIn("old", url)
         self.assertIn("utm_content=post1", url)
+
+    def test_person_params_stay_literal_and_keep_utm(self) -> None:
+        url = links.add_person("https://example.com/p?utm_source=telegram&utm_term=old&tg_id=1#top")
+        self.assertEqual(url, "https://example.com/p?utm_source=telegram"
+                              "&utm_term={{acq_source}}&tg_id={{telegramUserId}}#top")
+        self.assertEqual(links.add_person("https://example.com/p"),
+                         "https://example.com/p?utm_term={{acq_source}}&tg_id={{telegramUserId}}")
+
+    def test_add_utm_keeps_chatplace_placeholders_literal(self) -> None:
+        url = links.add_utm("https://example.com/p?tg_id={{telegramUserId}}&q=a%20b",
+                            "telegram", "bot", "w", "{{acq_source}}")
+        self.assertEqual(url, "https://example.com/p?tg_id={{telegramUserId}}&q=a%20b"
+                              "&utm_source=telegram&utm_medium=bot&utm_campaign=w&utm_content={{acq_source}}")
+
+    def test_person_params_are_not_for_telegram_links(self) -> None:
+        for url in ("https://t.me/your_bot?start=x", "https://telegram.me/your_bot", "example.com/p"):
+            with self.assertRaises(ValueError):
+                links.add_person(url)
+
+    def test_utm_command_with_person_flag(self) -> None:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = links.main(["utm", "https://example.com/p", "--source", "telegram", "--medium", "bot",
+                               "--campaign", "gayd", "--person"])
+        self.assertEqual(code, 0)
+        self.assertEqual(out.getvalue().strip(), "https://example.com/p?utm_source=telegram&utm_medium=bot"
+                                                 "&utm_campaign=gayd&utm_term={{acq_source}}&tg_id={{telegramUserId}}")
 
     def test_bot_link_rules(self) -> None:
         self.assertEqual(links.bot_link("@your_bot", "gayd_ig"), "https://t.me/your_bot?start=gayd_ig")

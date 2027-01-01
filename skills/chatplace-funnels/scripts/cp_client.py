@@ -170,8 +170,11 @@ class Client:
             Decoded result (see ``parse_response``).
 
         Raises:
-            ChatPlaceError: On transport, protocol or tool-level errors.
+            ChatPlaceError: On transport, protocol or tool-level errors, and for ``mailings_send``.
         """
+        if tool == "mailings_send":
+            raise ChatPlaceError("mailings_send здесь запрещён: отправка только через скилл telegram-broadcast, "
+                                 "scripts/mailing.py (тест и --confirm)")
         body = json.dumps({
             "jsonrpc": "2.0", "id": str(uuid.uuid4()), "method": "tools/call",
             "params": {"name": tool, "arguments": args or {}},

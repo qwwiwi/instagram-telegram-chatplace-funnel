@@ -31,8 +31,11 @@ codex login                      # вход своей подпиской ChatGP
 
 ## Быстрый старт
 
+Команды – из корня репозитория. Если скиллы установлены в `~/.claude/skills`, замените `skills/` на
+`~/.claude/skills/`.
+
 ```bash
-scripts/run.sh "prompt in English" [quality] [aspect] [ref1.png ... ref5.png]
+skills/codex-image/scripts/run.sh "prompt in English" [quality] [aspect] [ref1.png ... ref5.png]
 ```
 
 | Параметр | Значения |
@@ -48,11 +51,11 @@ scripts/run.sh "prompt in English" [quality] [aspect] [ref1.png ... ref5.png]
 
 Модель лучше всего работает со структурным брифом и референсами. Порядок:
 
-1. `python3 scripts/brief.py questions --type banner` – вопросы заказчику (себе или клиенту). Типы: `youtube-cover`,
+1. `python3 skills/codex-image/scripts/brief.py questions --type banner` – вопросы заказчику (себе или клиенту). Типы: `youtube-cover`,
    `banner`, `post-illustration`, `infographic`, `sticker`, `logo`, `other`.
-2. `python3 scripts/brief.py init brief.json --type banner` – шаблон, заполните его.
-3. `python3 scripts/brief.py check brief.json` – должен вернуть код 0; иначе выводит, что уточнить.
-4. `python3 scripts/brief.py prompt brief.json` – печатает английский промпт и готовую команду `run.sh`.
+2. `python3 skills/codex-image/scripts/brief.py init brief.json --type banner` – шаблон, заполните его.
+3. `python3 skills/codex-image/scripts/brief.py check brief.json` – должен вернуть код 0; иначе выводит, что уточнить.
+4. `python3 skills/codex-image/scripts/brief.py prompt brief.json` – печатает английский промпт и готовую команду `run.sh`.
 5. Запустите команду, откройте картинку и проверьте: текст написан дословно и по одному разу, нет лишних надписей.
 
 Пример брифа: `examples/banner.brief.json`. Пресеты бренда (общие референсы) – `references/brands.json`,

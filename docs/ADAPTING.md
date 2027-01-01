@@ -95,7 +95,8 @@ Smartbot Pro в таблицу не включён: сайт не найден (
 | `skills/chatplace-funnels/scripts/codeword.py` | создание воронки кодового слова из JSON |
 | `skills/chatplace-funnels/scripts/gate.py` | воронка в боте с проверкой подписки |
 | `skills/chatplace-funnels/references/mcp-tools.md` | справочник инструментов ChatPlace (замените справочником вашего сервиса) |
-| `tests/test_cp_client.py`, `tests/test_codeword.py`, `tests/test_gate.py` | тесты клиента и сборщиков под ChatPlace (подгоните под новый клиент) |
+| `skills/telegram-broadcast/` | рассылки в боте: свой клиент `broadcast_client.py`, `mailing.py`, `funnel_stage.py`, справочник действий ChatPlace |
+| `tests/test_cp_client.py`, `tests/test_codeword.py`, `tests/test_gate.py`, `tests/test_broadcast.py`, `tests/test_mailing.py`, `tests/test_recipes.py` | тесты клиента и сборщиков под ChatPlace (подгоните под новый клиент) |
 
 Оставить как есть (от сервиса автоворонок не зависит):
 

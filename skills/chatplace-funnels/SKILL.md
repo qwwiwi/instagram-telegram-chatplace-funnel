@@ -30,8 +30,9 @@ description: >-
 - В исходных материалах сказано, что Python `urllib` получал 403 от Cloudflare даже с верным ключом, а `curl` проходил.
   Поэтому `cp_client.py` сначала пробует `urllib` с явным `User-Agent`, а на 403 один раз повторяет запрос через `curl`.
   Нужен установленный `curl`. Не проверено на вашей сети – проверьте.
-- Ключ и Bot id: ключ берётся по актуальной инструкции ChatPlace (раздел выдачи ключей и нужный тариф –
-  проверьте в документации ChatPlace). Bot id: `python3 scripts/chatplace.py bots` (вызов `bots_list`).
+- Ключ и Bot id: по нашему опыту API работает только при действующем тарифе Pro или Premium (иначе 403
+  `Active Pro or Premium subscription required`); где выдаётся ключ и не изменились ли условия – проверьте в кабинете
+  ChatPlace. Bot id: `python3 skills/chatplace-funnels/scripts/chatplace.py bots` (вызов `bots_list`).
 - Instagram-бот и Telegram-бот в ChatPlace – разные боты. В исходниках у каждого пространства был свой ключ, и ключ одного
   не видел бота другого. Если у вас так же – второй ключ положите в другую переменную и передайте `--key-env`
   (например `gate.py build ... --key-env CHATPLACE_TG_API_KEY`). Если ключ один – ничего менять не нужно.
@@ -59,12 +60,16 @@ python3 skills/chatplace-funnels/scripts/chatplace.py bots
 
 ## Главные правила
 
-1. **Тип формы `Template`, не `QuickAnswer`.** У `Template` кнопка внутри пузыря и ссылка открывается; у `QuickAnswer` кнопка
-   серой пилюлей сбоку, и по нажатию боту уходит текст кнопки – наружу ничего не открывается. В каждом
-   `automations_messages_create` передавайте `"formType": "template"`. Тип потом не поменять
+1. **В Instagram тип формы `Template`, не `QuickAnswer`.** У `Template` кнопка внутри пузыря и ссылка открывается; у
+   `QuickAnswer` кнопка серой пилюлей сбоку, и по нажатию боту уходит текст кнопки – наружу ничего не открывается. В
+   каждом `automations_messages_create` для Instagram-бота передавайте `"formType": "template"`. Тип потом не поменять
    (`set_form_type` отвечает `You can not change type`) – только пересобрать блок.
-2. **Начинайте воронку с `automations_quick_setup`.** `automations_create` заводит первый блок в `QuickAnswer`, и удалить
-   первый блок API не даёт. `quick_setup` создаёт первые сообщения сразу в `Template`.
+   **Это правило только для Instagram:** в Telegram поле `formType` не передавайте вообще. На `template` API отвечает
+   отказом `Template form type is only available for Instagram bots`, а без поля в Telegram получаются обычные кнопки
+   под сообщением.
+2. **Воронку для Instagram начинайте с `automations_quick_setup`.** `automations_create` заводит первый блок в
+   `QuickAnswer`, и удалить первый блок API не даёт; `quick_setup` создаёт первые сообщения сразу в `Template`. В
+   Telegram это ограничение не действует: там подходит и `automations_create`.
 3. **Кнопку нельзя вешать на action-блок:** API примет, `get_detail` покажет, человек не увидит ничего.
 4. **`quick_setup` оборачивает тексты в `<p>…</p>`** – снимайте (`cp_client.clean_p_wrappers`, скрипты делают это сами).
 5. **Связи создаются один раз.** `automations_messages_connect` накапливает связи, а не заменяет; переподключить блок
@@ -102,8 +107,11 @@ python3 skills/chatplace-funnels/scripts/chatplace.py bots
 См. скилл `telegram-bot-setup` (создание бота, права, инвайты). Сборка воронки:
 
 ```bash
-python3 scripts/gate.py check gate.json
-python3 scripts/gate.py build gate.json --bot-id <ID Telegram-бота в ChatPlace>
+python3 skills/chatplace-funnels/scripts/gate.py check gate.json
+python3 skills/chatplace-funnels/scripts/gate.py build gate.json --bot-id <ID Telegram-бота в ChatPlace>   # собирает и ставит на паузу
+python3 skills/chatplace-funnels/scripts/chatplace.py status <ID воронки> active                           # для теста
+# напишите боту тестовое слово, которое напечатал build, и пройдите воронку до выдачи
+python3 skills/chatplace-funnels/scripts/gate.py activate gate.json --tested                               # настоящее слово и реф-ссылка
 ```
 
 Схема:
@@ -117,16 +125,27 @@ python3 scripts/gate.py build gate.json --bot-id <ID Telegram-бота в ChatPl
 ```
 
 Что делает `gate.py`: `automations_quick_setup` с `templateType: "checkSubscription"` (`telegramChannels: [id канала]`,
-триггер `messageEquals`) -> находит воронку по названию `«слово»` -> переписывает тексты -> удаляет шаблонные кнопки и
-создаёт свои по порядку (`Подписаться на канал` – ссылка-инвайт без обёртки; `Получить…` – подключена к блоку условия) ->
-прикрепляет баннеры -> создаёт реф-ссылку `ref_links_create` (`<slug>_<источник>`).
+триггер `messageEquals` на **случайное тестовое слово**) -> определяет новую воронку по спискам до и после создания
+(старые не трогает; не смог определить – останавливается) -> **ставит на паузу** -> переписывает тексты -> удаляет
+шаблонные кнопки и создаёт свои по порядку (`Подписаться на канал` – ссылка-инвайт без обёртки; `Получить…` –
+подключена к блоку условия и сделана многоразовой) -> прикрепляет баннеры.
+
+`activate` отказывает, пока тестовое слово никто не написал боту; затем ставит настоящее слово, включает воронку и
+создаёт реф-ссылку `ref_links_create` (`<slug>_<источник>`). Состояние между шагами лежит в `out/` папки скилла
+(`skills/chatplace-funnels/out/`); пока в нём воронка отмечена включённой, `build` с тем же слагом откажет. Старую воронку с тем же словом `gate.py` не выключает: поставьте её на паузу сами
+(`chatplace.py automations`, затем `chatplace.py status <id> paused`).
 
 Нюансы:
 
-- `quick_setup` для проверки подписки **сразу включает** воронку, а тексты на этот момент – заглушки `W`/`N`/`A`.
-  Запускайте `build` одним проходом на тестовом слове; не делайте это на живом триггере в час пик.
+- `quick_setup` для проверки подписки **сразу включает** воронку с заглушками `W`/`N`/`A`, а способ создать её
+  выключенной в описании API не найден. Поэтому `build` даёт ей случайное слово, которое никто не наберёт, и сразу ставит
+  на паузу. Собираете руками – делайте так же: тестовое слово, пауза, и настоящее слово только после теста.
 - Приостановленная (`paused`) воронка на `/start` отправляет приветствие, но нажатия кнопок молча игнорирует.
   Жалоба «кнопка не работает» – сначала проверьте статус.
+- **Кнопка «Получить» должна нажиматься повторно.** По умолчанию кнопка ChatPlace одноразовая: человек нажал без
+  подписки, подписался, нажал снова – и бот молчит. Поэтому после подключения кнопки вызывается
+  `automations_inline_buttons_setup {buttonId, subtype: "normal", multipleClick: true}` (`gate.py` делает это сам;
+  если собираете воронку руками – не пропустите, в обоих сообщениях с этой кнопкой).
 - Голый `/start` без параметра воронку слова не запускает – только слово или реф-ссылка.
 - Условие проверки подписки: `check_subscription` с `{chatId: [-100…]}`; бот должен быть админом канала; список каналов –
   `automations_triggers_list_telegram_channels`.
@@ -137,8 +156,23 @@ python3 scripts/gate.py build gate.json --bot-id <ID Telegram-бота в ChatPl
 
 `ref_links_create {name, automationId, status: "active", keepPriority, slug, utm, tagIds?}` -> ссылка
 `https://t.me/<бот>?start=<slug>`. Под разные источники – разные ссылки на одну воронку с разными `utm`.
-Именование: `<слово>_<источник>`, например `gayd_ig`. В `start` – только латиница, цифры, `-` и `_`.
+Именование: `<слово>_<источник>`, например `gayd_ig`. У воронки с
+проверкой подписки кнопка-приглашение одна, поэтому `gate.py` принимает один источник на воронку: иначе вступления из
+разных источников слились бы. В `start` – только латиница, цифры, `-` и `_`.
 Если у человека чат с ботом уже открыт, клиент может прислать голый `/start`; для новых людей параметр доезжает – проверяйте с чистого аккаунта.
+
+**Метка источника на каждой реф-ссылке.** Поле `utm` видно только в общем счётчике ссылки: в карточке человека его нет.
+Поэтому на каждую ссылку вешается метка `источник: <utm>` (например `источник: instagram`) через `tagIds` – тогда в
+карточке и в фильтре рассылок видно, откуда человек. `gate.py` находит такую метку или создаёт её сам. Руками:
+
+```bash
+python3 skills/chatplace-funnels/scripts/chatplace.py tags-list                          # уже есть метка?
+python3 skills/chatplace-funnels/scripts/chatplace.py tags-create "источник: instagram"  # если нет
+python3 skills/chatplace-funnels/scripts/chatplace.py ref-create --name gayd_ig --automation-id <ID> --slug gayd_ig \
+  --utm instagram --tag-id <ID метки>
+```
+
+Ссылки из бота на свой сайт (первый источник и Telegram ID) – в скилле `funnel-links`.
 
 ## Метки, переменные, сбор данных (по необходимости)
 
@@ -149,16 +183,19 @@ python3 scripts/gate.py build gate.json --bot-id <ID Telegram-бота в ChatPl
   `{typeId: 2, isSave: true, saveToVariable: <uuid>, validationMessage, responseRetryType: 1}`.
   Ожидание живёт **только на отдельном action-блоке**: на блоке-сообщении API его принимает, но рантайм пропускает.
 - Задержка: action `delay` `{type: 1..7, delay: "N"}` (1 секунды, 2 минуты, 3 часы, 4 дни).
-- Рассылки по меткам: `mailings_create`, `mailings_update` (поля `tags`, `withoutTags`, `sentAt` – целым Unix-временем,
-  `sentTimezone`), `mailings_predict_clients`. Перед боевой отправкой пошлите себе тест с редким словом-триггером.
-  Тексты рассылки отправляйте только после явного решения владельца аккаунта.
+- Рассылки по меткам: `mailings_create` → текст и кнопки → `mailings_update` → тест себе → отправка. Порядок и
+  команды – в скилле `telegram-broadcast`.
+  - `mailings_update` принимает только `name`, `tags`, `withoutTags` (и сам `mailingId`) и ничего не отправляет. В
+    `withoutTags` всегда метка «отписался».
+  - Отправляет `mailings_send`, но клиенты набора напрямую его не вызывают: только `mailing.py` из
+    `telegram-broadcast` после теста на вас и с `--confirm`. Отозвать отправленные сообщения нельзя.
 - Полный список инструментов: `references/mcp-tools.md`. Актуальный список: вызов `tools/list`.
 
 ## Аналитика и проверка здоровья
 
 ```bash
-python3 scripts/chatplace.py health --bot-id <ID>            # статус бота + клиенты и конверсии по каждой воронке
-python3 scripts/chatplace.py analytics <id> --from 2026-01-01 --to 2026-01-31   # totalClients.currentPeriod
+python3 skills/chatplace-funnels/scripts/chatplace.py health --bot-id <ID>   # статус бота, клиенты и конверсии
+python3 skills/chatplace-funnels/scripts/chatplace.py analytics <id> --from 2026-01-01 --to 2026-01-31   # totalClients.currentPeriod
 ```
 
 `health` использует `bots_get` (`statusName`, `username`, `followersCount`) и `automations_list_with_stats`
@@ -175,15 +212,17 @@ python3 scripts/chatplace.py analytics <id> --from 2026-01-01 --to 2026-01-31   
 
 1. После каждого «висящего» сообщения есть кнопка или action-блок.
 2. У каждой карточки есть входящая кнопка (иначе человек её не увидит).
-3. Видимые сообщения – `message` + `Template`; у action-блоков кнопок нет.
-4. Ссылочные кнопки – `trackClicks: false`.
+3. Видимые сообщения – `message`; в Instagram они `Template`, в Telegram – без `formType`; у action-блоков кнопок нет.
+4. Ссылочные кнопки – `trackClicks: false`; кнопка «Получить» – `multipleClick: true` (проверьте: нажать без
+   подписки, подписаться, нажать ту же кнопку ещё раз).
 5. Реф-ссылка ведёт на актуальную воронку (`ref_links_list`); старую воронку – на паузу.
 6. Первый живой заход с чистого аккаунта; прочитать `chats_messages` и сверить секунды между сообщениями.
 7. Бэкап (`backup`) до любой правки живой воронки.
+8. Пройдена проверка всей цепочки ссылок – раздел «Проверка ссылок перед запуском» в скилле `funnel-links`.
 
 ## Что не проверено (проверьте в документации ChatPlace)
 
-Тариф и место выдачи API-ключа; формат ответа `quick_setup` для `base` и `checkSubscription` (id воронки, имя в списке);
+Нынешние условия тарифов и место выдачи API-ключа; формат ответа `quick_setup` для `base` и `checkSubscription` (id воронки, имя в списке);
 поведение `commentContains` на регистр; способ подключить Telegram-бота в кабинете (в списке инструментов есть
 `bots_register_telegram` и `bots_update_telegram`, аргументы в исходниках не описаны); задержка и условие напоминания в
 Instagram-воронке; лимиты текста кнопки Instagram. Все описания в этом файле взяты из рабочих заметок авторов и тестовых запусков

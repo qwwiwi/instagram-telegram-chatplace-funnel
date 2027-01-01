@@ -32,15 +32,16 @@ curl -sS -X POST "https://mcp.chatplace.io/mcp" \
 | `automations_triggers_set` | триггеры и слова (`triggerTypes`, `startMessages`, `startFrequency`) |
 | `automations_steps_*` | шаги |
 | `automations_messages_create/update/delete/connect` | блоки и автопереходы |
-| `automations_messages_attach_media`, `_detach_media`, `_set_form_type` | картинки; тип формы (после создания не меняется) |
-| `automations_inline_buttons_create/setup/update/delete` | кнопки; `setup` задаёт `subtype: "url"` и `trackClicks` |
+| `automations_messages_attach_media`, `_detach_media`, `_set_form_type` | картинки; тип формы – только Instagram (после создания не меняется, в Telegram `formType` не передавайте) |
+| `automations_inline_buttons_create/setup/update/delete` | кнопки; `setup`: ссылке – `subtype: "url"` и `trackClicks`, многоразовой – `subtype: "normal"` и `multipleClick: true` |
 | `automations_buttons_connect` | переход по нажатию кнопки |
 | `automations_actions_setup/delete` | метки, задержка, телефон, почта, запуск другой воронки |
 | `automations_condition_buttons_create`, `automations_conditions_setup/delete` | условия |
 | `tags_create/update/delete`, `variables_create/update/delete` | метки и переменные |
 | `comments_create/update/delete/change_status` | правила публичных ответов |
 | `ref_links_create/update/delete/change_status` | реф-ссылки |
-| `mailings_create/update/delete/cancel/copy` | рассылки |
+| `mailings_create/update/delete/cancel/copy` | черновик рассылки: `update` меняет только `name`, `tags`, `withoutTags`; отмена и копия |
+| `mailings_send` | отправка `{mailingId, sentAt?, sentTimezone?}`: без `sentAt` уходит сразу. Напрямую не вызывайте: только `mailing.py` из `telegram-broadcast` (тест и подтверждение) |
 | `media_files_upload` | загрузка картинки по публичному URL |
 | `bots_register_telegram`, `bots_update_telegram` | подключение Telegram-бота, смена токена |
 
