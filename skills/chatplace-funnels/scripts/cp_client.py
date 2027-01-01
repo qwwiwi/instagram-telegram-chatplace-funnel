@@ -335,16 +335,25 @@ def cli(*args: str, key_env: str = KEY_ENV) -> str:
     return shlex.join(["python3", str(Path(__file__).resolve().parent / "chatplace.py"), *key, *args])
 
 
-def status_of(client: Client, automation_id: str) -> str:
-    """Status of an automation: ``paused``, ``active`` or an empty string when ChatPlace does not say."""
+def _status_fields(client: Client, automation_id: str) -> dict[str, str]:
+    """The status fields of ``automations_get_detail``; empty when the call fails."""
     try:
         detail = client.call_retry("automations_get_detail", {"automationId": automation_id})
     except ChatPlaceError:
-        return ""
+        return {}
     if not isinstance(detail, dict):
-        return ""
-    seen = {str(detail.get(key)).casefold() for key in ("status", "statusName")}
+        return {}
+    return {key: str(detail[key]) for key in ("status", "statusName") if key in detail}
+
+
+def _known_status(fields: dict[str, str]) -> str:
+    seen = {value.casefold() for value in fields.values()}
     return next((status for status in ("paused", "active") if status in seen), "")
+
+
+def status_of(client: Client, automation_id: str) -> str:
+    """Status of an automation: ``paused``, ``active`` or an empty string when ChatPlace does not say."""
+    return _known_status(_status_fields(client, automation_id))
 
 
 def pause_confirmed(client: Client, automation_id: str) -> None:
@@ -354,5 +363,7 @@ def pause_confirmed(client: Client, automation_id: str) -> None:
         ChatPlaceError: If the call fails or ChatPlace does not show the automation as paused.
     """
     client.call_retry("automations_change_status", {"automationId": automation_id, "status": "paused"})
-    if status_of(client, automation_id) != "paused":
-        raise ChatPlaceError(f"пауза воронки {automation_id} не подтверждена")
+    fields = _status_fields(client, automation_id)
+    if _known_status(fields) != "paused":
+        raise ChatPlaceError(f"пауза воронки {automation_id} не подтверждена, ChatPlace показал: "
+                             f"{fields or 'статуса нет'} (посмотреть: {cli('detail', automation_id)})")

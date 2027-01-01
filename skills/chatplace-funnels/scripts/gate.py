@@ -370,7 +370,7 @@ def activate(client: Client, cfg: GateConfig, state: GateState, key_env: str = "
             raise ChatPlaceError(
                 f"воронка {state.automation_id} уже ВКЛЮЧЕНА на слово «{cfg.word}», а реф-ссылка «{slug}» не "
                 f"создана: {exc}. Проверьте ref-list; нет ссылки – chatplace.py ref-create. Выключить воронку: "
-                f"chatplace.py status {state.automation_id} paused") from exc
+                f"{off}") from exc
         LOG.info("ref link: %s", result.get("link") if isinstance(result, dict) else result)
 
 
@@ -442,7 +442,7 @@ def main(argv: list[str] | None = None) -> int:
         # activate must read the state this build wrote, not the one in the default folder
         folder = [] if args.state_dir == STATE_DIR else ["--state-dir", str(args.state_dir.resolve())]
         key = [] if args.key_env == "CHATPLACE_API_KEY" else ["--key-env", args.key_env]
-        on = shlex.join(["python3", str(scripts / "gate.py"), *folder, "activate", str(args.config), "--tested", *key])
+        on = shlex.join(["python3", str(scripts / "gate.py"), *folder, "activate", str(args.config.resolve()), "--tested", *key])
         print(f"automation {state.automation_id} собрана и стоит на паузе. Дальше:\n"
               f"1. {cli('status', state.automation_id, 'active', key_env=args.key_env)}\n"
               f"2. напишите боту «{state.test_word}» и пройдите воронку до выдачи\n"

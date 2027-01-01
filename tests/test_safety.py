@@ -5,6 +5,7 @@ import contextlib
 import http.client
 import io
 import json
+import os
 import shlex
 import subprocess
 import tempfile
@@ -140,6 +141,7 @@ class SafeBirthTests(Case):
         self.assertNotIn("automations_triggers_set", self.transport.tools())
         self.assertIn(self.born_on(), message)
         self.assertIn("status auto-1 paused", message)
+        self.assertIn("Active", message)  # what ChatPlace showed instead of the pause
 
     def test_the_name_gets_the_real_word(self) -> None:
         self.create()
@@ -218,6 +220,11 @@ class ActivateTests(Case):
         self.assertEqual(ours, ["automations_change_status", "automations_get_detail", "automations_triggers_set",
                                 "automations_change_status"])
 
+    def test_failed_ref_link_prints_a_working_switch_off_command(self) -> None:
+        self.api.fail[("ref_links_create", "")] = REJECTED
+        message = self.failure(lambda: gate.activate(self.client, self.gate, self.state, "CHATPLACE_TG_API_KEY"))
+        self.assertIn("chatplace.py --key-env CHATPLACE_TG_API_KEY status auto-1 paused", message)
+
     def test_unconfirmed_pause_leaves_the_test_word(self) -> None:
         self.api.fail[("automations_change_status", "paused")] = {"ok": True}
         self.failure(self.activate)
@@ -267,10 +274,11 @@ class PrintedCommandTests(Case):
                 mock.patch.object(gate, "STATE_DIR", Path(default)), \
                 contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()):
             state_dir = Path(tmp) / "my state"
-            config = str(FUNNELS / "gate.example.json")
+            config = os.path.relpath(FUNNELS / "gate.example.json")
             self.assertEqual(gate.main(["--state-dir", str(state_dir), "build", config, "--bot-id", "BOT"]), 0)
             line = next(x for x in out.getvalue().splitlines() if " activate " in x)
             command = shlex.split(line.split("python3 ", 1)[1])
+            self.assertTrue(Path(command[command.index("activate") + 1]).is_absolute())
             self.assertEqual(gate.main(command[1:]), 0)
 
     def test_chain_switch_command_survives_spaces_and_uses_the_client_of_build(self) -> None:
@@ -284,6 +292,21 @@ class PrintedCommandTests(Case):
         self.assertEqual(command[1:4], [str(Path(chain.__file__).resolve().parent / "broadcast_client.py"), "call",
                                         "automations_change_status"])
         self.assertEqual(json.loads(command[4]), {"automationId": "A1", "status": "active"})
+
+
+class ChainKeyTests(unittest.TestCase):
+    def test_commands_keep_the_telegram_key_the_build_was_given(self) -> None:
+        chain = load("chain")
+        chain.call = lambda tool, args, **kwargs: {"id": "A1"}
+        keys = {"CHATPLACE_API_KEY": "test-tg-not-real", "CHATPLACE_TG_API_KEY": "test-tg-not-real"}
+        with mock.patch.dict(os.environ, keys), contextlib.redirect_stdout(io.StringIO()) as out, \
+                contextlib.redirect_stderr(io.StringIO()):
+            chain.main(["build", str(SKILL / "examples" / "chain.example.json"), "--bot-id", "B"])
+        commands = [x for x in out.getvalue().splitlines() if "broadcast_client.py" in x]
+        self.assertEqual(len(commands), 2)
+        for line in commands:
+            self.assertTrue(line.startswith('CHATPLACE_API_KEY="$CHATPLACE_TG_API_KEY" python3 '), line)
+        self.assertNotIn("test-tg-not-real", out.getvalue())
 
 
 class CurlTests(unittest.TestCase):
@@ -319,6 +342,7 @@ class DocsTests(unittest.TestCase):
         text = (SKILL / "SKILL.md").read_text(encoding="utf-8")
         section = text.split("## Цепочка после материала", 1)[1].split("\n## ", 1)[0]
         self.assertIn("status <id настоящей цепочки> active", section)
+        self.assertIn("--key-env CHATPLACE_TG_API_KEY status <id настоящей цепочки> active", section)
 
     def test_channels_is_shown_with_the_telegram_key(self) -> None:
         """N3."""

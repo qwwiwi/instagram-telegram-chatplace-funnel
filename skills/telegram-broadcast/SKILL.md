@@ -169,6 +169,8 @@ python3 skills/telegram-broadcast/scripts/chain.py build chain.json --bot-id <ID
 
 ```bash
 python3 skills/chatplace-funnels/scripts/chatplace.py status <id настоящей цепочки> active
+# отдельный ключ телеграм-пространства:
+python3 skills/chatplace-funnels/scripts/chatplace.py --key-env CHATPLACE_TG_API_KEY status <id настоящей цепочки> active
 ```
 
 Ключ только в файле `CHATPLACE_ENV_FILE` – включайте командой, которую напечатал `build` для этой цепочки.

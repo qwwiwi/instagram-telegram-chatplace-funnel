@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import re
 import secrets
 import shlex
@@ -194,7 +195,10 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     # The same client as build: it also reads the key from CHATPLACE_ENV_FILE.
     client = str(Path(__file__).resolve().parent / "broadcast_client.py")
-    on, off = (shlex.join(["python3", client, "call", "automations_change_status",
+    # build may have been given the Telegram key for one command only: repeat that, never the key itself.
+    tg_key = os.environ.get("CHATPLACE_TG_API_KEY", "")
+    prefix = 'CHATPLACE_API_KEY="$CHATPLACE_TG_API_KEY" ' if tg_key and os.environ.get("CHATPLACE_API_KEY") == tg_key else ""
+    on, off = (prefix + shlex.join(["python3", client, "call", "automations_change_status",
                            json.dumps({"automationId": automation_id, "status": status})])
                for status in ("active", "paused"))
     print(f"automation {automation_id} создана на паузе. Тест только себе, включите:\n{on}\n"
