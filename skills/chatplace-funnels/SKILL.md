@@ -102,9 +102,16 @@ python3 skills/chatplace-funnels/scripts/chatplace.py bots
 `additionalMaterialDelayValue`. `quick_setup` отвечает без id воронки; в списке она называется
 `«СЛОВО» to Direct or Comment` (в боте – `«СЛОВО» to Message`).
 
-Отдельное правило публичного ответа (`comments_create`, `type: "equals"`, `startMessages`, `answers`) включается
-флагом `--comment-rule`. Если `autoAnswers` в `quick_setup` уже создаёт публичные ответы, второе правило может дублировать –
-не включайте оба, пока не проверили на тестовом посте.
+**Публичные ответы под комментарием: берите `--comment-rule`.** Ответы из `autoAnswers` после создания не видны ни в
+`automations_get_detail`, ни в `comments_list`: прочитать и показать их нечем, а срабатывают ли они – не проверено.
+С флагом `--comment-rule` скрипт не передаёт `autoAnswers`, а делает отдельное правило (`comments_create`): тексты
+читаются (`comments_get`), и правятся. Правило живёт отдельно от воронки и рождается включённым, поэтому скрипт создаёт
+его на случайном слове, ставит на паузу и только потом вписывает настоящие слова. Включать надо оба:
+
+```bash
+python3 skills/chatplace-funnels/scripts/chatplace.py status <ID воронки> active
+python3 skills/chatplace-funnels/scripts/chatplace.py comment-status <ID правила> active
+```
 
 ## Воронка в Telegram-боте с проверкой подписки
 

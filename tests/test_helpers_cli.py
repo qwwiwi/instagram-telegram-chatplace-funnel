@@ -70,6 +70,11 @@ class ChatplaceCliTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(transport.args_of("ref_links_create")[0]["tagIds"], ["T1", "T2"])
 
+    def test_comment_status_switches_a_comment_rule(self) -> None:
+        code, _, transport = self.run_cli(lambda t, a: {"success": True}, "comment-status", "R1", "paused")
+        self.assertEqual(code, 0)
+        self.assertEqual(transport.calls, [("comments_change_status", {"commentId": "R1", "status": "paused"})])
+
     def test_media_upload_args(self) -> None:
         _, _, transport = self.run_cli(lambda t, a: {"id": "m"}, "media-upload", "https://example.com/a.jpg",
                                        "--platform", "telegram")

@@ -187,12 +187,14 @@ python3 skills/chatplace-funnels/scripts/gate.py activate gate.json --tested
 ```bash
 cp skills/chatplace-funnels/examples/codeword.example.json funnel.json   # слово, тексты, ссылка на бота, 15 публичных ответов
 python3 skills/chatplace-funnels/scripts/codeword.py check funnel.json
-python3 skills/chatplace-funnels/scripts/codeword.py create funnel.json --bot-id <ID Instagram-бота> --dry-run
-python3 skills/chatplace-funnels/scripts/codeword.py create funnel.json --bot-id <ID Instagram-бота>
+python3 skills/chatplace-funnels/scripts/codeword.py create funnel.json --bot-id <ID Instagram-бота> --comment-rule --dry-run
+python3 skills/chatplace-funnels/scripts/codeword.py create funnel.json --bot-id <ID Instagram-бота> --comment-rule
 ```
 
 Воронка остаётся **на паузе** (ChatPlace создаёт её включённой, скрипт сразу ставит паузу – берите новое слово,
 которое ещё нигде не опубликовано). В `button_link` стоит реф-ссылка бота из шага 5.
+`--comment-rule` делает 15 публичных ответов отдельным правилом, тоже на паузе: для теста включите и его
+(`chatplace.py comment-status <ID правила> active`).
 
 ### Шаг 7. Тест слова до публикации
 

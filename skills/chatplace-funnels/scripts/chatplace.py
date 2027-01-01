@@ -10,6 +10,7 @@ Usage examples:
     python3 chatplace.py backup <AUTOMATION_ID> backups/word.json
     python3 chatplace.py status <AUTOMATION_ID> paused
     python3 chatplace.py comments --bot-id <ID>
+    python3 chatplace.py comment-status <RULE_ID> paused
     python3 chatplace.py tags-create kw_word --color "#FF5733"
     python3 chatplace.py ref-create --name word_ig --automation-id <ID> --slug word_ig --utm instagram \\
         --tag-id <ID of the tag «источник: instagram»>
@@ -100,6 +101,9 @@ def build_parser() -> argparse.ArgumentParser:
     st = sub.add_parser("status", help="automations_change_status")
     st.add_argument("automation_id")
     st.add_argument("status", choices=["active", "paused"])
+    cs = sub.add_parser("comment-status", help="comments_change_status: the public-reply rule of a word")
+    cs.add_argument("rule_id")
+    cs.add_argument("status", choices=["active", "paused"])
     tg = sub.add_parser("tags-create")
     tg.add_argument("name")
     tg.add_argument("--color", default="#FF5733")
@@ -144,6 +148,8 @@ def run(args: argparse.Namespace, client: Client) -> Any:
     if cmd == "status":
         return client.call_retry("automations_change_status",
                                  {"automationId": args.automation_id, "status": args.status})
+    if cmd == "comment-status":
+        return client.call_retry("comments_change_status", {"commentId": args.rule_id, "status": args.status})
     if cmd == "tags-create":
         return client.call_retry("tags_create", {"name": args.name, "color": args.color})
     if cmd == "tags-list":

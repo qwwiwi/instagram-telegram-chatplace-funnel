@@ -99,8 +99,9 @@ Instagram проверьте в документации ChatPlace.
 
 1. Заполните `funnel.json` по образцу `skills/chatplace-funnels/examples/codeword.example.json`.
 2. `python3 skills/chatplace-funnels/scripts/codeword.py check funnel.json` – проверка правил (слово, slug, лимиты, ответы).
-3. `... codeword.py create funnel.json --bot-id <ID бота Instagram> --dry-run` – посмотреть список вызовов.
-4. `... codeword.py create funnel.json --bot-id <ID бота Instagram>` – создать. Воронка остаётся **на паузе**.
+3. `... codeword.py create funnel.json --bot-id <ID бота Instagram> --comment-rule --dry-run` – посмотреть список вызовов.
+4. `... codeword.py create funnel.json --bot-id <ID бота Instagram> --comment-rule` – создать. Воронка и правило
+   публичных ответов остаются **на паузе**; скрипт печатает id обоих.
 5. Откройте результат (`chatplace.py detail <id>`) и проверьте тексты, кнопки, написания, ссылку.
 
 ## Проверка слова до публикации поста
@@ -109,7 +110,8 @@ Instagram проверьте в документации ChatPlace.
 поэтому пишите с **второго** аккаунта.
 
 1. Воронка создана, статус «на паузе», структура проверена командой `detail`.
-2. Включите её (`chatplace.py status <id> active`) – на время теста.
+2. Включите её (`chatplace.py status <id> active`) и правило ответов (`chatplace.py comment-status <id правила> active`)
+   – на время теста.
 3. Со второго аккаунта напишите слово комментарием под тестовым постом и отдельным сообщением в директ.
 4. Проверьте: публичный ответ появился; в директ пришёл первый текст с баннером; кнопка «Хочу…» ведёт ко второму сообщению.
 5. Повторите для каждого написания (`ГАЙД`, `Гайд`, `гайд`, латиница).
@@ -126,8 +128,8 @@ Instagram проверьте в документации ChatPlace.
 
 ## Грабли
 
-- Под комментарием тишина – нет правила публичного ответа (поле `autoAnswers` в `quick_setup`, либо отдельное правило
-  `comments_create` – флаг `--comment-rule`).
+- Под комментарием тишина – нет включённого правила публичного ответа (`chatplace.py comments`). Надёжный путь –
+  отдельное правило: флаг `--comment-rule`.
 - Кнопка рисуется серой пилюлей сбоку и ничего не открывает – блок создан как `QuickAnswer`; нужен `Template`
   (подробности в `chatplace-funnels`).
 - Тексты в `<p>…</p>` после `quick_setup` – скрипт убирает обёртки сам.

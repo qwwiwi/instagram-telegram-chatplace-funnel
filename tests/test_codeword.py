@@ -106,16 +106,15 @@ class CreateFlowTests(unittest.TestCase):
     def test_create_pauses_before_it_edits_anything(self) -> None:
         # quick_setup creates the funnel switched on, so the pause cannot wait for the edits
         client, transport = make_client(Api())
-        aid = codeword.create(client, good_config(), "BOT", comment_rule=True)
+        aid = codeword.create(client, good_config(), "BOT")
         self.assertEqual(aid, "auto-1")
         self.assertEqual(transport.tools(), [
             "automations_list", "automations_quick_setup", "automations_list", "automations_change_status",
             "automations_get_detail", "automations_messages_update", "automations_triggers_set",
-            "automations_triggers_set", "comments_create"])
+            "automations_triggers_set"])
         self.assertEqual(transport.args_of("automations_messages_update"), [{"messageId": "m1", "text": "Привет"}])
         self.assertEqual(transport.args_of("automations_change_status"),
                          [{"automationId": "auto-1", "status": "paused"}])
-        self.assertEqual(transport.args_of("comments_create")[0]["type"], "equals")
 
     def test_activate_flag_sets_active_at_the_end(self) -> None:
         client, transport = make_client(Api())
@@ -151,6 +150,38 @@ class CreateFlowTests(unittest.TestCase):
         client, transport = make_client(Api(answer_id="from-answer"))
         self.assertEqual(codeword.create(client, good_config(), "BOT"), "from-answer")
         self.assertEqual(transport.tools().count("automations_list"), 1)
+
+
+class CommentRuleTests(unittest.TestCase):
+    """A comment rule lives apart from the funnel: pausing the funnel does not pause it."""
+
+    class Api(Api):
+        def __call__(self, tool: str, args: dict) -> object:
+            if tool == "comments_create":
+                return {"id": "rule-1"}  # the real API answers with the rule itself, status Active
+            return super().__call__(tool, args)
+
+    def test_rule_is_born_on_a_throwaway_word_paused_then_gets_the_words(self) -> None:
+        client, transport = make_client(self.Api())
+        codeword.create(client, good_config(), "BOT", comment_rule=True)
+        born = transport.args_of("comments_create")[0]
+        self.assertNotIn("ГАЙД", born["startMessages"])
+        self.assertEqual(born["type"], "contains")  # the funnel listens to commentContains
+        ours = [(t, a) for t, a in transport.calls if t.startswith("comments_")]
+        self.assertEqual([t for t, _ in ours], ["comments_create", "comments_change_status", "comments_update"])
+        self.assertEqual(ours[1][1], {"commentId": "rule-1", "status": "paused"})
+        self.assertEqual(ours[2][1]["startMessages"], ["ГАЙД", "Гайд", "гайд"])
+
+    def test_rule_replaces_the_hidden_auto_answers(self) -> None:
+        # both at once would answer one comment twice
+        client, transport = make_client(self.Api())
+        codeword.create(client, good_config(), "BOT", comment_rule=True)
+        self.assertNotIn("autoAnswers", transport.args_of("automations_quick_setup")[0])
+
+    def test_activate_switches_the_rule_on_too(self) -> None:
+        client, transport = make_client(self.Api())
+        codeword.create(client, good_config(), "BOT", comment_rule=True, activate=True)
+        self.assertEqual(transport.args_of("comments_change_status")[-1], {"commentId": "rule-1", "status": "active"})
 
 
 class CliTests(unittest.TestCase):
