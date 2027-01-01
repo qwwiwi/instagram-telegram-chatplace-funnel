@@ -14,8 +14,9 @@ Usage:
     python3 gate.py activate funnel-gate.json --tested [--key-env CHATPLACE_API_KEY]
 
 ``build`` leaves the funnel paused, on a random test word and without ref links, so that no real person can
-get into it. ``activate`` puts the real word, switches the funnel on and creates the ref links. It refuses
-until the test word was written to the bot. State between the two is kept in ``out/`` of the skill folder.
+get into it. ``activate`` pauses the funnel and reads the status back, puts the real word, switches the funnel on,
+reads the status back again and only then creates the ref links. It refuses until the test word was written to the
+bot. State between the two is kept in ``out/`` of the skill folder.
 
 Config example: examples/gate.example.json. The channel id (-100XXXXXXXXXX) is taken from
 the config or from TELEGRAM_CHANNEL_ID; the bot must be an admin of that channel.
@@ -41,14 +42,17 @@ import logging
 import os
 import re
 import secrets
+import shlex
 import sys
+import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from cp_client import ChatPlaceError, Client, iter_messages  # noqa: E402
+from cp_client import (ChatPlaceError, Client, StatusNotConfirmed, automation_names, cli, iter_messages,  # noqa: E402
+                       new_automation_id, set_status_confirmed)
 
 LOG = logging.getLogger("gate")
 
@@ -56,6 +60,8 @@ BUTTON_LIMIT = 30  # Telegram cuts longer button captions on narrow screens (sou
 CHANNEL_ID = re.compile(r"^-100\d{6,}$")
 # Next to the skill, not in the current folder: a rebuild must see that the funnel is already on.
 STATE_DIR = Path(__file__).resolve().parent.parent / "out"
+SUBSCRIBE_LABEL = "Подписаться на канал"
+CLOCK_SKEW = 600  # seconds the local clock may run ahead of ChatPlace
 
 
 @dataclass
@@ -74,6 +80,7 @@ class GateConfig:
     welcome_media: str = ""
     after_media: str = ""
     ref_sources: list[tuple[str, str]] = field(default_factory=lambda: [("ig", "instagram")])
+    subscribe_label: str = SUBSCRIBE_LABEL
 
 
 @dataclass
@@ -85,6 +92,7 @@ class GateState:
     test_word: str
     source_tags: dict[str, str]
     activated: bool = False
+    built_at: int = 0  # unix time of build: the test word cannot be in a chat silent since before it
 
 
 def load_config(path: Path, env: dict[str, str] | None = None) -> GateConfig:
@@ -124,6 +132,7 @@ def load_config(path: Path, env: dict[str, str] | None = None) -> GateConfig:
         channel_id=channel_id,
         welcome_media=str(raw.get("welcome_media") or ""), after_media=str(raw.get("after_media") or ""),
         ref_sources=[(str(s[0]), str(s[1])) for s in sources],
+        subscribe_label=str(raw.get("subscribe_label") or SUBSCRIBE_LABEL),
     )
 
 
@@ -136,7 +145,7 @@ def validate(cfg: GateConfig) -> list[str]:
         problems.append(f"slug «{cfg.slug}»: латиница, цифры, дефис, подчёркивание (Telegram не пропускает кириллицу в start)")
     if not re.fullmatch(r"https://t\.me/\+?[A-Za-z0-9_-]+", cfg.invite):
         problems.append("invite: ожидается ссылка https://t.me/+XXXX (своя на каждое слово, member_limit 99999)")
-    labels = [cfg.get_label, "Подписаться на канал", *[b[0] for b in cfg.after_buttons]]
+    labels = [cfg.get_label, cfg.subscribe_label, *[b[0] for b in cfg.after_buttons]]
     for label in labels:
         if len(label) > BUTTON_LIMIT:
             problems.append(f"кнопка «{label}»: {len(label)} знаков, держите до {BUTTON_LIMIT}")
@@ -220,35 +229,7 @@ def _items(result: Any) -> list[dict[str, Any]]:
     return [x for x in raw if isinstance(x, dict)]
 
 
-def _funnels(client: Client, bot_id: str) -> dict[str, str]:
-    """Automation id -> name."""
-    listing = client.call_retry("automations_list", {"botId": bot_id})
-    return {str(a["id"]): str(a.get("name", "")) for a in _items(listing) if a.get("id")}
-
-
-def _created_funnel(client: Client, bot_id: str, setup: dict[str, Any], before: dict[str, str],
-                    test_word: str) -> str:
-    """Return the id of the funnel quick_setup has just made, never of one that existed before.
-
-    Raises:
-        ChatPlaceError: If the new funnel cannot be told apart.
-    """
-    answered = setup.get("automationId") or setup.get("id")
-    if answered:
-        candidates = [str(answered)] if str(answered) not in before else []
-    else:
-        new = {i: n for i, n in _funnels(client, bot_id).items() if i not in before}
-        candidates = list(new)
-        if len(candidates) > 1:
-            candidates = [i for i in candidates if test_word in new[i]]
-    if len(candidates) != 1:
-        raise ChatPlaceError(
-            f"не могу однозначно определить новую воронку (подходит: {len(candidates)}). Ничего не менял. "
-            f"Найдите в кабинете воронку со словом «{test_word}» и поставьте на паузу или удалите")
-    return candidates[0]
-
-
-def build(client: Client, cfg: GateConfig, bot_id: str) -> GateState:
+def build(client: Client, cfg: GateConfig, bot_id: str, key_env: str = "CHATPLACE_API_KEY") -> GateState:
     """Create one gated funnel: paused, on a random test word, without ref links.
 
     Returns:
@@ -260,15 +241,23 @@ def build(client: Client, cfg: GateConfig, bot_id: str) -> GateState:
     problems = validate(cfg)
     if problems:
         raise ChatPlaceError("конфиг не прошёл проверку: " + "; ".join(problems))
+    built_at = int(time.time()) - CLOCK_SKEW
     source_tags = _source_tags(client, cfg)
     test_word = "test" + re.sub(r"[^a-z0-9]", "", cfg.slug) + secrets.token_hex(4)
-    before = _funnels(client, bot_id)
-    setup = client.call_retry("automations_quick_setup", quick_setup_args(cfg, bot_id, test_word), tries=1)
-    if not (isinstance(setup, dict) and setup.get("success")):
-        raise ChatPlaceError(f"quick_setup не удался: {setup}")
-    aid = _created_funnel(client, bot_id, setup, before, test_word)
-    # The template is born active: pause it before the first edit.
-    client.call_retry("automations_change_status", {"automationId": aid, "status": "paused"})
+    before = automation_names(client, bot_id)
+    try:
+        setup = client.call_retry("automations_quick_setup", quick_setup_args(cfg, bot_id, test_word), tries=1)
+        if not (isinstance(setup, dict) and setup.get("success")):
+            raise ChatPlaceError(f"quick_setup не удался: {setup}")
+        aid = new_automation_id(client, bot_id, setup, before, test_word)
+    except ChatPlaceError as exc:
+        raise ChatPlaceError(f"{exc}. Воронка на тестовом слове «{test_word}» могла остаться ВКЛЮЧЁННОЙ. "
+                             "Проверьте список (chatplace.py automations) и поставьте её на паузу") from exc
+    try:
+        # The template is born active: pause it, and see the pause, before the first edit.
+        set_status_confirmed(client, aid, "paused", key_env)
+    except ChatPlaceError as exc:
+        raise ChatPlaceError(f"{exc}. Воронка на тестовом слове «{test_word}» могла остаться ВКЛЮЧЁННОЙ") from exc
 
     detail = client.call_retry("automations_get_detail", {"automationId": aid})
     messages = iter_messages(detail)
@@ -289,7 +278,7 @@ def build(client: Client, cfg: GateConfig, bot_id: str) -> GateState:
         for button in old:
             client.call_retry("automations_inline_buttons_delete", {"buttonId": button["id"]})
         if kind == "gate":
-            _url_button(client, message["id"], "Подписаться на канал", cfg.invite, None)
+            _url_button(client, message["id"], cfg.subscribe_label, cfg.invite, None)
             get_button = _created(client.call_retry(
                 "automations_inline_buttons_create",
                 {"messageId": message["id"], "text": cfg.get_label, "position": 0}), "inline_buttons_create")
@@ -308,12 +297,15 @@ def build(client: Client, cfg: GateConfig, bot_id: str) -> GateState:
     if cfg.after_media:
         client.call_retry("automations_messages_attach_media", {"messageId": yes, "mediaFileId": cfg.after_media})
 
-    return GateState(aid, cfg.word, test_word, source_tags)
+    return GateState(aid, cfg.word, test_word, source_tags, built_at=built_at)
 
 
-def _word_was_sent(client: Client, word: str) -> bool:
-    """True if somebody wrote this word to the bot (the owner's test)."""
+def _word_was_sent(client: Client, word: str, since: int) -> bool:
+    """True if somebody wrote this word to the bot (the owner's test) after ``since``."""
     for chat in _items(client.call_retry("chats_list", {"limit": 200})):
+        last = chat.get("lastMessageAt")
+        if isinstance(last, int) and last < since:
+            continue  # reading a chat takes seconds; 200 of them took minutes
         try:
             msgs = _items(client.call_retry("chats_messages", {"chatId": chat["id"], "limit": 100}))
         except (ChatPlaceError, KeyError):
@@ -323,11 +315,12 @@ def _word_was_sent(client: Client, word: str) -> bool:
     return False
 
 
-def activate(client: Client, cfg: GateConfig, state: GateState) -> None:
+def activate(client: Client, cfg: GateConfig, state: GateState, key_env: str = "CHATPLACE_API_KEY") -> None:
     """Open the tested funnel to people: the real word, status active, ref links.
 
     Raises:
-        ChatPlaceError: If the test did not happen, the config changed its word or it is already on.
+        ChatPlaceError: If the test did not happen, the config changed its word, it is already on or a call
+            failed; the text says whether the funnel may be on.
     """
     if state.activated:
         raise ChatPlaceError("эта воронка уже включена")
@@ -339,14 +332,33 @@ def activate(client: Client, cfg: GateConfig, state: GateState) -> None:
         raise ChatPlaceError("конфиг не прошёл проверку: " + "; ".join(problems))
     if any(utm not in state.source_tags for _, utm in cfg.ref_sources):
         raise ChatPlaceError("источник в ref_sources изменился после build: верните прежний или соберите заново")
-    if not _word_was_sent(client, state.test_word):
-        raise ChatPlaceError(f"теста не было: включите воронку (chatplace.py status {state.automation_id} active), "
+    aid = state.automation_id
+    off = cli("status", aid, "paused", key_env=key_env)
+    if not _word_was_sent(client, state.test_word, state.built_at):
+        raise ChatPlaceError(f"теста не было: включите воронку ({cli('status', aid, 'active', key_env=key_env)}), "
                              f"напишите боту «{state.test_word}», пройдите её до выдачи и повторите")
-    client.call_retry("automations_triggers_set", {
-        "automationId": state.automation_id, "triggerTypes": ["messageEquals"],
-        "startMessages": [cfg.word], "startFrequency": 0})
-    client.call_retry("automations_change_status", {"automationId": state.automation_id, "status": "active"})
-    state.activated = True  # from here on people can get in, whatever happens to the link
+    # The funnel is still on after the test: the real word must not land on a switched on funnel.
+    try:
+        set_status_confirmed(client, aid, "paused", key_env)
+    except ChatPlaceError as exc:
+        raise ChatPlaceError(f"{exc}. Настоящее слово не ставил, но воронка могла остаться включённой "
+                             "на тестовом") from exc
+    try:
+        client.call_retry("automations_triggers_set", {
+            "automationId": aid, "triggerTypes": ["messageEquals"],
+            "startMessages": [cfg.word], "startFrequency": 0})
+    except ChatPlaceError as exc:
+        raise ChatPlaceError(f"{exc}. Воронка {aid} стоит на паузе, слово «{cfg.word}» могло не встать: "
+                             "повторите activate") from exc
+    state.activated = True  # from here on people may get in, unless ChatPlace shows the pause
+    try:
+        set_status_confirmed(client, aid, "active", key_env)
+    except StatusNotConfirmed as exc:
+        if exc.status == "paused":
+            state.activated = False
+            raise ChatPlaceError(f"{exc}. Воронка {aid} осталась на паузе: повторите activate") from exc
+        raise ChatPlaceError(f"{exc}. Воронка {aid} могла ВКЛЮЧИТЬСЯ на слово «{cfg.word}», реф-ссылка не "
+                             "создана (chatplace.py ref-create)") from exc
     for suffix, utm in cfg.ref_sources:
         slug = f"{cfg.slug}_{suffix}"
         try:
@@ -357,7 +369,7 @@ def activate(client: Client, cfg: GateConfig, state: GateState) -> None:
             raise ChatPlaceError(
                 f"воронка {state.automation_id} уже ВКЛЮЧЕНА на слово «{cfg.word}», а реф-ссылка «{slug}» не "
                 f"создана: {exc}. Проверьте ref-list; нет ссылки – chatplace.py ref-create. Выключить воронку: "
-                f"chatplace.py status {state.automation_id} paused") from exc
+                f"{off}") from exc
         LOG.info("ref link: %s", result.get("link") if isinstance(result, dict) else result)
 
 
@@ -411,7 +423,7 @@ def main(argv: list[str] | None = None) -> int:
             path = _state_path(args.state_dir, cfg)
             state = _load_state(path)
             try:
-                activate(Client.from_env(env_name=args.key_env), cfg, state)
+                activate(Client.from_env(env_name=args.key_env), cfg, state, args.key_env)
             finally:
                 _save_state(path, state)
             print(f"automation {state.automation_id} включена на слово «{cfg.word}»")
@@ -423,14 +435,17 @@ def main(argv: list[str] | None = None) -> int:
             raise ChatPlaceError(f"по этому слагу воронка уже включена ({_load_state(path).automation_id}). Вторая "
                                  f"с тем же словом отвечала бы вместе с ней. Сначала поставьте старую на паузу, "
                                  f"затем удалите файл {path}")
-        state = build(Client.from_env(env_name=args.key_env), cfg, args.bot_id)
+        state = build(Client.from_env(env_name=args.key_env), cfg, args.bot_id, args.key_env)
         _save_state(path, state)
-        key = "" if args.key_env == "CHATPLACE_API_KEY" else f"--key-env {args.key_env} "
         scripts = Path(__file__).resolve().parent  # full paths: the commands work from any folder
+        # activate must read the state this build wrote, not the one in the default folder
+        folder = [] if args.state_dir == STATE_DIR else ["--state-dir", str(args.state_dir.resolve())]
+        key = [] if args.key_env == "CHATPLACE_API_KEY" else ["--key-env", args.key_env]
+        on = shlex.join(["python3", str(scripts / "gate.py"), *folder, "activate", str(args.config.resolve()), "--tested", *key])
         print(f"automation {state.automation_id} собрана и стоит на паузе. Дальше:\n"
-              f"1. python3 {scripts / 'chatplace.py'} {key}status {state.automation_id} active\n"
+              f"1. {cli('status', state.automation_id, 'active', key_env=args.key_env)}\n"
               f"2. напишите боту «{state.test_word}» и пройдите воронку до выдачи\n"
-              f"3. python3 {scripts / 'gate.py'} activate {args.config} --tested {key}".rstrip())
+              f"3. {on}")
         return 0
     except ChatPlaceError as exc:
         print(f"Ошибка: {exc}", file=sys.stderr)

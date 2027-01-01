@@ -23,6 +23,9 @@ description: >-
 Все скрипты читают секреты **только из переменных окружения** (`CHATPLACE_API_KEY`, `CHATPLACE_BOT_ID`,
 `CHATPLACE_TG_BOT_ID`, `TELEGRAM_CHANNEL_ID`); образец – `.env.example` в корне репозитория. Ключ нигде не печатается.
 
+Команды ниже – из корня репозитория. Если скиллы установлены в `~/.claude/skills` и репозитория под рукой нет,
+замените `skills/` на `~/.claude/skills/`, а файлы `examples/` берите из папки скилла.
+
 ## Доступ
 
 - Эндпоинт MCP: `https://mcp.chatplace.io/mcp`, протокол JSON-RPC 2.0, метод `tools/call`.
@@ -87,20 +90,33 @@ python3 skills/chatplace-funnels/scripts/chatplace.py bots
 
 ## Воронка Instagram по кодовому слову
 
-См. скилл `instagram-codewords`. Коротко: `codeword.py create funnel.json --bot-id <ID>`.
-Что делает скрипт: `automations_quick_setup` (шаблон `base`, триггеры `commentContains` + `messageEquals`, одно написание,
-тексты, кнопки, `autoAnswers`) -> ищет созданную воронку -> снимает `<p>` -> добавляет остальные написания по одному через
-`automations_triggers_set` -> ставит паузу. Включение – отдельно: `chatplace.py status <id> active` или `--activate`.
+См. скилл `instagram-codewords`. Коротко: `codeword.py create funnel.json --bot-id <ID> --comment-rule`.
+Что делает скрипт: `automations_quick_setup` (шаблон `base`, триггеры `commentContains` + `messageEquals`, **случайное
+тестовое слово**, тексты, кнопки, `autoAnswers`) -> находит новую воронку по спискам до и после создания -> **ставит на
+паузу и читает статус** -> снимает `<p>` -> по одному вписывает настоящие написания через `automations_triggers_set` ->
+переименовывает воронку (`automations_update`; не вышло – печатает имя с тестовым словом). Включение – отдельно:
+`chatplace.py status <id> active` или `--activate`.
+
+`quick_setup` создаёт воронку **включённой** – и по шаблону `base` тоже, поэтому настоящего слова на ней нет, пока пауза
+не подтверждена. Не подтвердилась – скрипт останавливается и печатает команду выключения. Метки, которые ChatPlace
+заводит сам при создании, могут остаться с тестовым словом в названии.
 
 Поля `quick_setup` для `base`: `botId`, `templateType`, `triggerType` (список), `startMessages`, `welcomeMessage`,
 `welcomeButton`, `photoId` (id картинки из `media_files_upload`), `messageWithLink`, `buttonText`, `buttonLink`,
 `reminderMessage`, `autoAnswers`. Отложенная карточка: `additionalMaterialMessage`, `additionalMaterialDelayType`,
-`additionalMaterialDelayValue`. Что вернёт `quick_setup` и как называется созданная воронка в списке – скрипт ищет её по
-слову в названии; если не нашёл, передайте `--automation-id`.
+`additionalMaterialDelayValue`. `quick_setup` отвечает без id воронки; в списке она называется
+`«СЛОВО» to Direct or Comment` (в боте – `«СЛОВО» to Message`).
 
-Отдельное правило публичного ответа (`comments_create`, `type: "equals"`, `startMessages`, `answers`) включается
-флагом `--comment-rule`. Если `autoAnswers` в `quick_setup` уже создаёт публичные ответы, второе правило может дублировать –
-не включайте оба, пока не проверили на тестовом посте.
+**Публичные ответы под комментарием: берите `--comment-rule`.** Ответы из `autoAnswers` после создания не видны ни в
+`automations_get_detail`, ни в `comments_list`: прочитать и показать их нечем, а срабатывают ли они – не проверено.
+С флагом `--comment-rule` скрипт не передаёт `autoAnswers`, а делает отдельное правило (`comments_create`): тексты
+читаются (`comments_get`), и правятся. Правило живёт отдельно от воронки и рождается включённым, поэтому скрипт создаёт
+его на случайном слове, ставит на паузу и только потом вписывает настоящие слова. Включать надо оба:
+
+```bash
+python3 skills/chatplace-funnels/scripts/chatplace.py status <ID воронки> active
+python3 skills/chatplace-funnels/scripts/chatplace.py comment-status <ID правила> active
+```
 
 ## Воронка в Telegram-боте с проверкой подписки
 
@@ -127,10 +143,12 @@ python3 skills/chatplace-funnels/scripts/gate.py activate gate.json --tested    
 Что делает `gate.py`: `automations_quick_setup` с `templateType: "checkSubscription"` (`telegramChannels: [id канала]`,
 триггер `messageEquals` на **случайное тестовое слово**) -> определяет новую воронку по спискам до и после создания
 (старые не трогает; не смог определить – останавливается) -> **ставит на паузу** -> переписывает тексты -> удаляет
-шаблонные кнопки и создаёт свои по порядку (`Подписаться на канал` – ссылка-инвайт без обёртки; `Получить…` –
-подключена к блоку условия и сделана многоразовой) -> прикрепляет баннеры.
+шаблонные кнопки и создаёт свои по порядку (`Подписаться на канал` – ссылка-инвайт без обёртки, другую подпись
+задайте в `subscribe_label`; `Получить…` – подключена к блоку условия и сделана многоразовой) -> прикрепляет баннеры.
+Сборка идёт около полутора минут и до конца ничего не печатает.
 
-`activate` отказывает, пока тестовое слово никто не написал боту; затем ставит настоящее слово, включает воронку и
+`activate` отказывает, пока тестовое слово никто не написал боту; затем ставит воронку на паузу, читает статус, вписывает
+настоящее слово, включает воронку, снова читает статус и только после подтверждённого `Active`
 создаёт реф-ссылку `ref_links_create` (`<slug>_<источник>`). Состояние между шагами лежит в `out/` папки скилла
 (`skills/chatplace-funnels/out/`); пока в нём воронка отмечена включённой, `build` с тем же слагом откажет. Старую воронку с тем же словом `gate.py` не выключает: поставьте её на паузу сами
 (`chatplace.py automations`, затем `chatplace.py status <id> paused`).

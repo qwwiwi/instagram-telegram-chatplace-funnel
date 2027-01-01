@@ -32,7 +32,8 @@ def chain(override: helpers.Handler) -> helpers.Handler:
     api = Api()
 
     def answer(tool: str, args: dict) -> object:
-        if tool in ("automations_quick_setup", "automations_list", "chats_list", "chats_messages"):
+        if tool in ("automations_quick_setup", "automations_list", "automations_change_status",
+                    "chats_list", "chats_messages"):
             return api(tool, args)
         return override(tool, args)
 
@@ -45,6 +46,7 @@ class Api:
     def __init__(self, old: tuple[str, ...] = ()) -> None:
         self.funnels = [{"id": i, "name": "Проверка подписки «ГАЙД»"} for i in old]
         self.client_words: list[str] = []
+        self.status = "Active"
 
     def __call__(self, tool: str, args: dict) -> object:
         if tool == "automations_quick_setup":
@@ -56,12 +58,16 @@ class Api:
             return [{"id": "me"}]
         if tool == "chats_messages":
             return [{"side": "client", "message": word} for word in self.client_words]
+        if tool == "automations_change_status":
+            self.status = args["status"].capitalize()
+        if tool == "automations_get_detail":
+            return {"status": self.status, **DETAIL}
         return handler(tool, args)
 
 
 def handler(tool: str, args: dict) -> object:
     if tool == "automations_get_detail":
-        return DETAIL
+        return {"status": "Paused", **DETAIL}
     if tool == "tags_list":
         return []
     if tool.endswith("_create"):
@@ -132,6 +138,44 @@ class BuildTests(unittest.TestCase):
         # banners
         self.assertEqual({a["mediaFileId"] for a in transport.args_of("automations_messages_attach_media")},
                          {"media-1", "media-2"})
+
+    def test_subscribe_button_label_comes_from_the_config(self) -> None:
+        cfg = dataclasses.replace(gate.load_config(EXAMPLE, env={}), subscribe_label="Подписаться")
+        client, transport = make_client(Api())
+        gate.build(client, cfg, "TG-BOT")
+        created = [a["text"] for a in transport.args_of("automations_inline_buttons_create")]
+        self.assertEqual(created.count("Подписаться"), 2)
+        self.assertNotIn("Подписаться на канал", created)
+
+    def test_new_funnel_is_found_by_its_upper_cased_name(self) -> None:
+        # ChatPlace upper-cases the word in the name; somebody else's funnel appears at the same moment
+        api = Api()
+
+        def answer(tool: str, args: dict) -> object:
+            if tool != "automations_quick_setup":
+                return api(tool, args)
+            api.funnels += [{"id": "x", "name": "Чужая"},
+                            {"id": "g1", "name": f"«{args['startMessages'][0].upper()}» to Message"}]
+            return {"success": True}
+
+        client, _ = make_client(answer)
+        self.assertEqual(gate.build(client, gate.load_config(EXAMPLE, env={}), "TG-BOT").automation_id, "g1")
+
+    def test_activate_does_not_read_chats_silent_since_the_build(self) -> None:
+        # a scan of 200 old chats took minutes when the test word had not been written yet
+        api = Api()
+
+        def answer(tool: str, args: dict) -> object:
+            if tool == "chats_list":
+                return [{"id": "old", "lastMessageAt": 1}, {"id": "new", "lastMessageAt": 4_000_000_000}]
+            return api(tool, args)
+
+        cfg = gate.load_config(EXAMPLE, env={})
+        client, transport = make_client(answer)
+        state = gate.build(client, cfg, "TG-BOT")
+        with self.assertRaises(ChatPlaceError):
+            gate.activate(client, cfg, state)
+        self.assertEqual([a["chatId"] for a in transport.args_of("chats_messages")], ["new"])
 
     def test_build_leaves_the_funnel_paused_and_unreachable(self) -> None:
         cfg = gate.load_config(EXAMPLE, env={})
@@ -267,7 +311,7 @@ class ActivateTests(unittest.TestCase):
         self.api.client_words = [self.state.test_word]
         gate.activate(self.client, self.cfg, self.state)
         self.assertEqual(self.transport.args_of("automations_triggers_set")[0]["startMessages"], ["ГАЙД"])
-        self.assertEqual(statuses(self.transport), ["paused", "active"])
+        self.assertEqual(statuses(self.transport), ["paused", "paused", "active"])
         ref = self.transport.args_of("ref_links_create")[0]
         self.assertEqual((ref["slug"], ref["utm"], ref["automationId"]), ("gayd_ig", "instagram", "g1"))
         with self.assertRaises(ChatPlaceError):

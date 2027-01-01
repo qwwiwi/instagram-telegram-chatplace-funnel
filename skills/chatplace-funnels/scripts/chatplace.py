@@ -5,11 +5,13 @@ Everything goes through ``cp_client.Client`` (key from ``CHATPLACE_API_KEY`` onl
 
 Usage examples:
     python3 chatplace.py bots
+    python3 chatplace.py channels --bot-id <TELEGRAM_BOT_ID>
     python3 chatplace.py automations --bot-id <ID>
     python3 chatplace.py detail <AUTOMATION_ID>
     python3 chatplace.py backup <AUTOMATION_ID> backups/word.json
     python3 chatplace.py status <AUTOMATION_ID> paused
     python3 chatplace.py comments --bot-id <ID>
+    python3 chatplace.py comment-status <RULE_ID> paused
     python3 chatplace.py tags-create kw_word --color "#FF5733"
     python3 chatplace.py ref-create --name word_ig --automation-id <ID> --slug word_ig --utm instagram \\
         --tag-id <ID of the tag «источник: instagram»>
@@ -93,6 +95,8 @@ def build_parser() -> argparse.ArgumentParser:
     for name in ("automations", "comments", "health"):
         p = sub.add_parser(name)
         p.add_argument("--bot-id", default=default_bot)
+    ch = sub.add_parser("channels", help="channels the Telegram bot sees: the chatId for the subscription check")
+    ch.add_argument("--bot-id", default=os.environ.get("CHATPLACE_TG_BOT_ID", ""))
     sub.add_parser("detail").add_argument("automation_id")
     bk = sub.add_parser("backup", help="save automations_get_detail to a file BEFORE editing")
     bk.add_argument("automation_id")
@@ -100,6 +104,9 @@ def build_parser() -> argparse.ArgumentParser:
     st = sub.add_parser("status", help="automations_change_status")
     st.add_argument("automation_id")
     st.add_argument("status", choices=["active", "paused"])
+    cs = sub.add_parser("comment-status", help="comments_change_status: the public-reply rule of a word")
+    cs.add_argument("rule_id")
+    cs.add_argument("status", choices=["active", "paused"])
     tg = sub.add_parser("tags-create")
     tg.add_argument("name")
     tg.add_argument("--color", default="#FF5733")
@@ -134,6 +141,10 @@ def run(args: argparse.Namespace, client: Client) -> Any:
         return client.call_retry("automations_list", {"botId": args.bot_id})
     if cmd == "comments":
         return client.call_retry("comments_list", {"botId": args.bot_id})
+    if cmd == "channels":
+        if not args.bot_id:
+            raise ChatPlaceError("нужен --bot-id или CHATPLACE_TG_BOT_ID (id Telegram-бота из команды bots)")
+        return client.call_retry("automations_triggers_list_telegram_channels", {"botId": args.bot_id})
     if cmd == "detail":
         return client.call_retry("automations_get_detail", {"automationId": args.automation_id})
     if cmd == "backup":
@@ -144,6 +155,8 @@ def run(args: argparse.Namespace, client: Client) -> Any:
     if cmd == "status":
         return client.call_retry("automations_change_status",
                                  {"automationId": args.automation_id, "status": args.status})
+    if cmd == "comment-status":
+        return client.call_retry("comments_change_status", {"commentId": args.rule_id, "status": args.status})
     if cmd == "tags-create":
         return client.call_retry("tags_create", {"name": args.name, "color": args.color})
     if cmd == "tags-list":

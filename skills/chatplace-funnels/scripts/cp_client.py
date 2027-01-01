@@ -18,17 +18,21 @@ Usage:
 """
 from __future__ import annotations
 
+import http.client
 import json
 import logging
 import os
 import re
+import shlex
 import shutil
 import subprocess
+import tempfile
 import time
 import urllib.error
 import urllib.request
 import uuid
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 LOG = logging.getLogger("chatplace")
@@ -63,10 +67,22 @@ def _curl_transport(url: str, headers: dict[str, str], body: bytes, timeout: int
     curl = shutil.which("curl")
     if curl is None:
         raise ChatPlaceError("curl не найден, а urllib получил 403 от Cloudflare")
-    cmd = [curl, "-sS", "--max-time", str(timeout), url, "-X", "POST", "--data-binary", "@-"]
-    for name, value in headers.items():
-        cmd += ["-H", f"{name}: {value}"]
-    proc = subprocess.run(cmd, input=body, capture_output=True, timeout=timeout + 20, check=False)
+    # Headers (the key is in them) go through stdin, the body through a private temp file: argv is public.
+    head = "".join(f"{name}: {value}\n" for name, value in headers.items()).encode("utf-8")
+    with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as fh:
+        fh.write(body)
+        body_path = Path(fh.name)
+    cmd = [curl, "-sS", "--max-time", str(timeout), url, "-X", "POST", "-H", "@-", "--data-binary", f"@{body_path}"]
+    try:
+        proc = subprocess.run(cmd, input=head, capture_output=True, timeout=timeout + 20, check=False)
+    except (subprocess.TimeoutExpired, OSError) as exc:
+        raise ChatPlaceError(f"связь с ChatPlace через curl оборвалась: {type(exc).__name__}") from None
+    finally:
+        # Raising here would replace the answer of a call that may already have changed something.
+        try:
+            body_path.unlink(missing_ok=True)
+        except OSError as exc:
+            LOG.warning("temporary request file was not removed: %s", type(exc).__name__)
     if proc.returncode != 0:
         raise ChatPlaceError(f"curl завершился с кодом {proc.returncode}")
     return proc.stdout.decode("utf-8", errors="replace")
@@ -86,6 +102,8 @@ def default_transport(url: str, headers: dict[str, str], body: bytes, timeout: i
     except urllib.error.URLError as exc:
         LOG.warning("urllib failed (%s), retrying through curl", exc.reason)
         return _curl_transport(url, headers, body, timeout)
+    except (OSError, http.client.HTTPException) as exc:  # a read timeout or a dropped connection: no curl retry, the call may have worked
+        raise ChatPlaceError(f"связь с ChatPlace оборвалась: {type(exc).__name__}") from exc
 
 
 def parse_response(raw: str) -> Any:
@@ -99,7 +117,7 @@ def parse_response(raw: str) -> Any:
         or the whole JSON-RPC object when there is no text content.
 
     Raises:
-        ChatPlaceError: If the body is not JSON or JSON-RPC carries an ``error``.
+        ChatPlaceError: If the body is not JSON, JSON-RPC carries an ``error`` or the tool result ``isError``.
     """
     text = raw.strip()
     for line in text.splitlines():
@@ -116,6 +134,8 @@ def parse_response(raw: str) -> Any:
         raise ChatPlaceError(f"JSON-RPC error: {json.dumps(data['error'], ensure_ascii=False)[:300]}")
     result = data.get("result")
     content = result.get("content") if isinstance(result, dict) else None
+    if isinstance(result, dict) and result.get("isError"):
+        raise ChatPlaceError(f"ошибка инструмента: {json.dumps(content, ensure_ascii=False)[:300]}")
     if isinstance(content, list) and content and isinstance(content[0], dict) and content[0].get("type") == "text":
         payload = content[0].get("text", "")
         try:
@@ -269,3 +289,101 @@ def clean_p_wrappers(client: Client, automation_id: str) -> int:
             client.call_retry("automations_messages_update", {"messageId": message["id"], "text": clean})
             changed += 1
     return changed
+
+
+def automation_names(client: Client, bot_id: str) -> dict[str, str]:
+    """Automation id -> name for one bot.
+
+    Raises:
+        ChatPlaceError: If the answer is not a list: an empty guess would make every funnel look new.
+    """
+    listing = client.call_retry("automations_list", {"botId": bot_id})
+    items = listing.get("items") if isinstance(listing, dict) else listing
+    if not isinstance(items, list):
+        raise ChatPlaceError(f"automations_list: неожиданный ответ: {str(listing)[:200]}")
+    return {str(a["id"]): str(a.get("name", "")) for a in items if isinstance(a, dict) and a.get("id")}
+
+
+def new_automation_id(client: Client, bot_id: str, setup: Any, before: dict[str, str], word: str) -> str:
+    """Return the id of the funnel quick_setup has just made, never of one that existed before.
+
+    Args:
+        client: ChatPlace client.
+        bot_id: Bot the funnel was created in.
+        setup: Answer of ``automations_quick_setup``.
+        before: ``automation_names`` taken before quick_setup.
+        word: The word quick_setup got; ChatPlace puts it, upper-cased, between «…» in the name.
+
+    Raises:
+        ChatPlaceError: If the new funnel cannot be told apart. Nothing is changed in that case.
+    """
+    answered = setup.get("automationId") or setup.get("id") if isinstance(setup, dict) else None
+    if answered:
+        candidates = [str(answered)] if str(answered) not in before else []
+    else:
+        new = {i: n for i, n in automation_names(client, bot_id).items() if i not in before}
+        candidates = list(new)
+        # Even a single new funnel must carry our word: it may be somebody else's, made at the same moment.
+        candidates = [i for i in candidates
+                      if word.casefold() in (quoted.casefold() for quoted in re.findall(r"«([^«»]*)»", new[i]))]
+    if len(candidates) != 1:
+        raise ChatPlaceError(
+            f"не могу однозначно определить новую воронку (подходит: {len(candidates)}). Ничего не менял. "
+            f"quick_setup создаёт воронку включённой: найдите в кабинете воронку со словом «{word}» "
+            f"и поставьте на паузу или удалите")
+    return candidates[0]
+
+
+def cli(*args: str, key_env: str = KEY_ENV) -> str:
+    """A ready to paste ``chatplace.py`` command, safe for paths with spaces."""
+    key = [] if key_env == KEY_ENV else ["--key-env", key_env]
+    return shlex.join(["python3", str(Path(__file__).resolve().parent / "chatplace.py"), *key, *args])
+
+
+class StatusNotConfirmed(ChatPlaceError):
+    """ChatPlace did not show the wanted status; ``status`` is what it showed: paused, active or empty."""
+
+    def __init__(self, message: str, status: str) -> None:
+        super().__init__(message)
+        self.status = status
+
+
+def read_status(item: Any) -> tuple[str, dict[str, str]]:
+    """What a ChatPlace object says about its status.
+
+    Returns:
+        ``paused``, ``active`` or an empty string when unknown (no field, or the two disagree), and the fields.
+    """
+    fields = ({key: str(item[key]) for key in ("status", "statusName") if item.get(key)}
+              if isinstance(item, dict) else {})
+    # comments_list gives a numeric code next to the word: {"status": 2, "statusName": "Paused"}
+    seen = {value.casefold() for value in fields.values() if not value.isdigit()}
+    shown = seen.pop() if len(seen) == 1 else ""
+    return (shown if shown in ("paused", "active") else ""), fields
+
+
+def set_status_confirmed(client: Client, automation_id: str, status: str, key_env: str = KEY_ENV) -> None:
+    """Change the status of an automation (``paused`` or ``active``) and read it back.
+
+    Only the read counts: a refusal may come as plain text or ``{"success": false}`` without ``isError``,
+    and the answer of a call that worked may be lost.
+
+    Raises:
+        StatusNotConfirmed: If ChatPlace shows another status, none, or two fields that disagree.
+    """
+    failure = ""
+    try:
+        client.call_retry("automations_change_status", {"automationId": automation_id, "status": status})
+    except ChatPlaceError as exc:
+        failure = f"{exc}. "
+    detail: Any = None
+    try:
+        detail = client.call_retry("automations_get_detail", {"automationId": automation_id})
+    except ChatPlaceError as exc:
+        LOG.warning("status of %s was not read: %s", automation_id, exc)
+    shown, fields = read_status(detail)
+    if shown != status:
+        raise StatusNotConfirmed(
+            f"{failure}статус {status} воронки {automation_id} не подтверждён, ChatPlace показал: "
+            f"{fields or 'статуса нет'}. Выключить: {cli('status', automation_id, 'paused', key_env=key_env)} "
+            f"(посмотреть: {cli('detail', automation_id, key_env=key_env)})", shown)

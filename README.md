@@ -54,7 +54,7 @@ flowchart TD
 | `skills/telegram-bot-setup` | бот в @BotFather, подключение к ChatPlace, админ канала, проверка подписки, инвайты с именем и лимитом 99999 |
 | `skills/funnel-banners` | баннеры: бриф, `codex-image`, HTML-шаблоны (в том числе квадрат для директа Instagram), правила текста, загрузка в ChatPlace |
 | `skills/funnel-links` | реф-ссылки, UTM, инвайты, проверка ссылок перед запуском, необязательные короткие ссылки |
-| `skills/telegram-broadcast` | рассылки в боте по меткам: тест себе, отправка, запись на эфир, напоминания, кто на каком шаге |
+| `skills/telegram-broadcast` | рассылки в боте по меткам: тест себе, отправка, запись на эфир, напоминания, кто на каком шаге; цепочка после материала на паузе (`chain.py`) |
 | `skills/selling-copy` | продающие тексты без «нейрослопа»: директ, цепочка в боте, письмо, рассылка, оформление по площадкам |
 | `skills/codex-image` | картинки через подписку Codex, без платного API |
 
@@ -130,7 +130,9 @@ instagram-codewords и chatplace-funnels». Агент сам откроет н�
 ### Шаг 2. Канал и права
 
 1. Сделайте бота администратором канала с правом «Добавление подписчиков».
-2. Id канала (`-100XXXXXXXXXX`) – в `.env` как `TELEGRAM_CHANNEL_ID` (подсказка, где его взять, – в `telegram-bot-setup`).
+2. Id канала (`-100XXXXXXXXXX`) – в `.env` как `TELEGRAM_CHANNEL_ID`. Его покажет
+   `python3 skills/chatplace-funnels/scripts/chatplace.py channels --bot-id <ID Telegram-бота>`. Если у Telegram-части
+   свой ключ: `chatplace.py --key-env CHATPLACE_TG_API_KEY channels --bot-id <ID>`.
 3. `python3 skills/telegram-bot-setup/scripts/tg_api.py check-admin` – должно быть `OK`.
 
 ### Шаг 3. Пригласительная ссылка слова
@@ -178,7 +180,7 @@ python3 skills/chatplace-funnels/scripts/chatplace.py status <ID воронки>
 python3 skills/chatplace-funnels/scripts/gate.py activate gate.json --tested
 ```
 
-Команда ставит настоящее слово, включает воронку и создаёт реф-ссылку `gayd_ig` →
+Команда ставит воронку на паузу, вписывает настоящее слово, включает её и создаёт реф-ссылку `gayd_ig` →
 `https://t.me/your_bot?start=gayd_ig`. Откройте реф-ссылку и пройдите путь ещё раз. Если раньше уже была воронка с этим
 словом, поставьте её на паузу сами.
 
@@ -187,11 +189,14 @@ python3 skills/chatplace-funnels/scripts/gate.py activate gate.json --tested
 ```bash
 cp skills/chatplace-funnels/examples/codeword.example.json funnel.json   # слово, тексты, ссылка на бота, 15 публичных ответов
 python3 skills/chatplace-funnels/scripts/codeword.py check funnel.json
-python3 skills/chatplace-funnels/scripts/codeword.py create funnel.json --bot-id <ID Instagram-бота> --dry-run
-python3 skills/chatplace-funnels/scripts/codeword.py create funnel.json --bot-id <ID Instagram-бота>
+python3 skills/chatplace-funnels/scripts/codeword.py create funnel.json --bot-id <ID Instagram-бота> --comment-rule --dry-run
+python3 skills/chatplace-funnels/scripts/codeword.py create funnel.json --bot-id <ID Instagram-бота> --comment-rule
 ```
 
-Воронка создаётся **на паузе**. В `button_link` стоит реф-ссылка бота из шага 5.
+Воронка остаётся **на паузе**. ChatPlace создаёт её включённой, поэтому скрипт заводит её на случайном слове,
+ставит паузу и только потом вписывает настоящее. В `button_link` стоит реф-ссылка бота из шага 5.
+`--comment-rule` делает 15 публичных ответов отдельным правилом, тоже на паузе: для теста включите и его
+(`chatplace.py comment-status <ID правила> active`).
 
 ### Шаг 7. Тест слова до публикации
 
@@ -202,7 +207,8 @@ python3 skills/chatplace-funnels/scripts/codeword.py create funnel.json --bot-id
 ### Шаг 8. Публикация и аналитика
 
 1. Поставьте слово в подпись поста или рилса текстом: «Напиши ГАЙД в комментариях».
-2. Включите воронку: `chatplace.py status <id> active` (если не включали при тесте).
+2. Включите воронку и правило ответов: `chatplace.py status <id> active` и
+   `chatplace.py comment-status <ID правила> active` (если не включали при тесте). Выключаются тоже оба.
 3. Смотрите `chatplace.py health --bot-id <ID>` и `chatplace.py analytics <id> --from … --to …`; число вступивших по имени
    ссылки видно в Telegram (Управление каналом → Пригласительные ссылки).
 
@@ -246,7 +252,7 @@ scripts/check.sh                          # синтаксис, тесты, по
 
 Описание API ChatPlace собрано из рабочих заметок авторов, а не из официальной документации. Не проверено: нынешние условия
 тарифов и место выдачи API-ключа, точный ответ `automations_quick_setup` (id воронки, имя в списке), регистр у `commentContains`,
-подключение Telegram-бота в кабинете, задержка напоминания, лимит кнопки в Instagram, работа `urllib` без запасного `curl`
+подключение Telegram-бота в кабинете, лимит кнопки в Instagram, работа `urllib` без запасного `curl`
 в вашей сети, папка скиллов Codex, условия использования входа по подписке Codex. Такие места помечены в SKILL.md фразой
 «проверьте в документации ChatPlace» (или Codex).
 
