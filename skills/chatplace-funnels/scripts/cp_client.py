@@ -78,7 +78,11 @@ def _curl_transport(url: str, headers: dict[str, str], body: bytes, timeout: int
     except (subprocess.TimeoutExpired, OSError) as exc:
         raise ChatPlaceError(f"связь с ChatPlace через curl оборвалась: {type(exc).__name__}") from None
     finally:
-        body_path.unlink(missing_ok=True)
+        # Raising here would replace the answer of a call that may already have changed something.
+        try:
+            body_path.unlink(missing_ok=True)
+        except OSError as exc:
+            LOG.warning("temporary request file was not removed: %s", type(exc).__name__)
     if proc.returncode != 0:
         raise ChatPlaceError(f"curl завершился с кодом {proc.returncode}")
     return proc.stdout.decode("utf-8", errors="replace")

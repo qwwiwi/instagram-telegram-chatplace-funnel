@@ -425,6 +425,20 @@ class CurlTests(unittest.TestCase):
         self.assertNotIn("test-key-not-real", " ".join(seen["cmd"]))
         self.assertIn(b"Bearer test-key-not-real", seen["input"])
 
+    def test_a_failed_cleanup_does_not_hide_the_answer(self) -> None:
+        seen: list[str] = []
+
+        def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[bytes]:
+            seen.append(cmd[-1].removeprefix("@"))
+            return subprocess.CompletedProcess(cmd, 0, b"OK", b"")
+
+        with mock.patch.object(cp_client.shutil, "which", return_value="curl"), \
+                mock.patch.object(cp_client.subprocess, "run", side_effect=run), \
+                mock.patch.object(cp_client.Path, "unlink", side_effect=PermissionError()), \
+                self.assertLogs("chatplace", "WARNING"):
+            self.assertEqual(cp_client._curl_transport("https://x", {}, b"{}", 5), "OK")
+        Path(seen[0]).unlink()
+
     def test_curl_timeout_is_a_chatplace_error_without_the_arguments(self) -> None:
         with mock.patch.object(cp_client.shutil, "which", return_value="curl"), \
                 mock.patch.object(cp_client.subprocess, "run",
