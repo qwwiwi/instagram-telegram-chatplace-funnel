@@ -54,7 +54,26 @@ class FunnelStageTests(unittest.TestCase):
                          stage.STAGES[0])
 
 
+class CsvTests(unittest.TestCase):
+    def test_telegram_name_cannot_become_a_spreadsheet_formula(self) -> None:
+        stage = load("funnel_stage", load("cp_client"))
+        for name in ("=1+1", "+1", "-1", "@x"):
+            self.assertEqual(stage.csv_safe(name), "'" + name)
+        self.assertEqual(stage.csv_safe("Анна"), "Анна")
+        self.assertEqual(stage.csv_safe(""), "")
+
+
 class SkillTextTests(unittest.TestCase):
+    def test_send_is_never_in_the_code_block_that_builds_the_mailing(self) -> None:
+        text = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+        sending = [b for b in text.split("```")[1::2] if 'call("mailings_send"' in b]
+        self.assertTrue(sending)
+        for block in sending:
+            self.assertNotIn("mailings_create", block)
+            self.assertNotIn("mailings_update", block)
+            self.assertNotIn("datetime(2026", block)
+        self.assertIn("`mailings_send` не повторяй", text)
+
     def test_mailing_steps_and_place_in_system(self) -> None:
         text = (SKILL / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn('call("mailings_send"', text)

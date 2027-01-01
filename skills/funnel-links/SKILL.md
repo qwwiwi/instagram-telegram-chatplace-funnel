@@ -67,7 +67,8 @@ description: >-
 
 ## Ссылки из бота на свой сайт: первый источник и Telegram ID
 
-Чтобы сайт и оплата знали, откуда человек пришёл впервые, в каждую ссылку **на свой сайт** (в кнопке и в тексте) добавляют
+Чтобы сайт и оплата знали, откуда человек пришёл впервые, в каждую ссылку **на свой сайт** (в кнопке, а если в рассылке
+ссылка всё же стоит в тексте, то и там) добавляют
 `utm_term={{acq_source}}&tg_id={{telegramUserId}}`. ChatPlace подставит значения каждому получателю сам.
 
 ```bash
@@ -78,7 +79,7 @@ python3 scripts/links.py utm https://example.com/pay --source telegram --medium 
 - `telegramUserId` – системное поле ChatPlace, заводить не нужно.
 - `acq_source` («первый источник») – ваша переменная: `variables_create {name: "acq_source"}`. Записывайте значение на входе
   в воронку, только если она пустая: условие `check_variable` с `is_not_set`, затем действие `set_variable` (поля – в
-  `skills/telegram-broadcast/references/actions-conditions.md`). У кого пусто, уйдёт `utm_term=` – это нормально.
+  [справочнике действий](../telegram-broadcast/references/actions-conditions.md)). У кого пусто, уйдёт `utm_term=` – это нормально.
 - Только свои сайты: не добавляйте это в `t.me`, Zoom и чужие страницы. Telegram ID – персональные данные: скажите о его
   передаче в политике сайта.
 - **Проверка:** перед отправкой в `automations_get_detail` у каждой такой ссылки видны оба плейсхолдера буквально и

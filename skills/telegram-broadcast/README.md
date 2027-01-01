@@ -9,7 +9,7 @@
 - **Задача:** продолжать разговор с теми, кто уже пришёл в бота.
 - **На что влияет:** на возврат людей, запись на эфир и заявки.
 - **Чем помогает:** сообщение получают только нужные люди, а перед отправкой всем вы проверяете его на себе.
-- **Что до него:** [Воронка из Instagram в Telegram](../../README.md) (этот же набор).
+- **Что до него:** [Воронка из Instagram в Telegram](https://github.com/qwwiwi/instagram-telegram-chatplace-funnel) (этот же набор).
 - **Что после:** [CRM: карта людей](https://github.com/qwwiwi/agentic-crm-telegram).
 
 Вся схема и список репозиториев: [карта системы](https://github.com/qwwiwi/content-strategy/blob/main/SYSTEM.md).

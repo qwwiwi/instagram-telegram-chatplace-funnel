@@ -87,6 +87,11 @@ def stage_of(msgs: list[dict[str, Any]], button: str, phone_prompt: str) -> str:
     return STAGES[3]
 
 
+def csv_safe(value: str) -> str:
+    """Keep a Telegram display name from being run as a formula when the CSV is opened in a spreadsheet."""
+    return f"'{value}" if value.startswith(("=", "+", "-", "@", "\t", "\r")) else value
+
+
 def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -131,7 +136,7 @@ def main() -> int:
         with ns.csv.open("w", newline="", encoding="utf-8") as fh:
             w = csv.writer(fh)
             w.writerow(["stage", "name", "last_message"])
-            w.writerows([r.stage, r.name, r.last_at] for r in rows)
+            w.writerows([r.stage, csv_safe(r.name), r.last_at] for r in rows)
         log.info("written: %s", ns.csv)
     return 0
 
