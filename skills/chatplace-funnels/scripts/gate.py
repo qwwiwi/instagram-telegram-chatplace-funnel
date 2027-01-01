@@ -21,6 +21,8 @@ Facts used (from the source material, проверьте в документац
     * button order is creation order, so old buttons are deleted and recreated;
     * ``inline_buttons_create`` defaults to click tracking; url buttons are switched to
       trackClicks=false so that the link opens directly (no ChatPlace wrapper);
+    * buttons are one-time by default: the «get» button is set up with multipleClick=true,
+      otherwise a person who pressed it before subscribing gets no answer on the second press;
     * Telegram bots have no comment triggers: only messageContains / messageEquals / messageAnyValue.
 """
 from __future__ import annotations
@@ -207,6 +209,9 @@ def build(client: Client, cfg: GateConfig, bot_id: str) -> str:
                 {"messageId": message["id"], "text": cfg.get_label, "position": 0}), "inline_buttons_create")
             client.call_retry("automations_buttons_connect",
                               {"buttonId": get_button["id"], "nextMessageId": cond["id"]})
+            # Buttons are one-time by default: after one press the person is stuck on «not subscribed yet».
+            client.call_retry("automations_inline_buttons_setup",
+                              {"buttonId": get_button["id"], "subtype": "normal", "multipleClick": True})
         else:
             for text_, url in cfg.after_buttons:
                 _url_button(client, message["id"], text_, url, next_id)

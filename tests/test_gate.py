@@ -78,8 +78,8 @@ class BuildTests(unittest.TestCase):
         # old buttons removed, then url buttons made direct (trackClicks false)
         self.assertEqual({a["buttonId"] for a in transport.args_of("automations_inline_buttons_delete")},
                          {"wb", "nb", "ab"})
-        setups = transport.args_of("automations_inline_buttons_setup")
-        self.assertTrue(setups and all(a["trackClicks"] is False and a["subtype"] == "url" for a in setups))
+        setups = [a for a in transport.args_of("automations_inline_buttons_setup") if a["subtype"] == "url"]
+        self.assertTrue(setups and all(a["trackClicks"] is False for a in setups))
         # the «get» button of both gate messages is connected to the condition block
         connected = [a for a in transport.args_of("automations_buttons_connect") if a["nextMessageId"] == "c"]
         self.assertEqual(len(connected), 2)
@@ -88,6 +88,27 @@ class BuildTests(unittest.TestCase):
                          {"media-1", "media-2"})
         ref = transport.args_of("ref_links_create")[0]
         self.assertEqual((ref["slug"], ref["utm"], ref["automationId"]), ("gayd_ig", "instagram", "g1"))
+
+    def test_get_button_is_reusable_in_both_gate_messages(self) -> None:
+        cfg = gate.load_config(EXAMPLE, env={})
+        ids = iter(range(100))
+
+        def numbered(tool: str, args: dict) -> object:
+            if tool == "automations_inline_buttons_create":
+                return {"id": f"btn{next(ids)}-{'url' if 'url' in args else 'get'}"}
+            return handler(tool, args)
+
+        client, transport = make_client(numbered)
+        gate.build(client, cfg, "TG-BOT")
+
+        get_ids = [a["buttonId"] for a in transport.args_of("automations_buttons_connect") if a["nextMessageId"] == "c"]
+        self.assertEqual(len(get_ids), 2)
+        reusable = [a for a in transport.args_of("automations_inline_buttons_setup") if a["subtype"] == "normal"]
+        self.assertEqual(reusable, [{"buttonId": b, "subtype": "normal", "multipleClick": True} for b in get_ids])
+        # order per button: connect to the condition first, then make it reusable (as in the working script)
+        for button_id in get_ids:
+            steps = [t for t, a in transport.calls if a.get("buttonId") == button_id]
+            self.assertEqual(steps, ["automations_buttons_connect", "automations_inline_buttons_setup"])
 
     def test_missing_automation_raises(self) -> None:
         def no_list(tool: str, args: dict) -> object:
