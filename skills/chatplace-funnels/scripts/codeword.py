@@ -160,12 +160,20 @@ def test_word(cfg: CodewordConfig) -> str:
     return "test" + re.sub(r"[^a-z0-9]", "", cfg.slug) + secrets.token_hex(4)
 
 
+def creation_triggers(cfg: CodewordConfig) -> list[str]:
+    """Trigger types of quick_setup: only those that wait for a word, the funnel is born switched on.
+
+    The configured types are set later, together with the real words, on the paused funnel.
+    """
+    return [t for t in cfg.trigger_types if t.endswith(("Contains", "Equals"))] or list(DEFAULT_TRIGGERS)
+
+
 def quick_setup_args(cfg: CodewordConfig, bot_id: str, word: str, auto_answers: bool = True) -> dict[str, Any]:
     """Arguments of ``automations_quick_setup`` (template ``base``, the one ``word`` it starts on)."""
     args: dict[str, Any] = {
         "botId": bot_id,
         "templateType": "base",
-        "triggerType": cfg.trigger_types,
+        "triggerType": creation_triggers(cfg),
         "startMessages": [word],
         "welcomeMessage": cfg.welcome_message,
         "welcomeButton": cfg.welcome_button,

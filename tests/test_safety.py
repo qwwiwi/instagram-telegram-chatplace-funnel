@@ -143,6 +143,16 @@ class SafeBirthTests(Case):
         self.assertIn("status auto-1 paused", message)
         self.assertIn("Active", message)  # what ChatPlace showed instead of the pause
 
+    def test_a_funnel_is_never_born_on_any_message(self) -> None:
+        # quick_setup switches the funnel on: an «any value» trigger would answer people before the pause
+        for types in (["commentContains", "messageAnyValue"], ["messageAnyValue"], ["commentAnyValue"]):
+            self.setUp()
+            self.word.trigger_types = types
+            self.create()
+            born = self.transport.args_of("automations_quick_setup")[0]["triggerType"]
+            self.assertTrue(born and all(t.endswith(("Contains", "Equals")) for t in born), born)
+            self.assertEqual(self.transport.args_of("automations_triggers_set")[-1]["triggerTypes"], types)
+
     def test_the_name_gets_the_real_word(self) -> None:
         self.create()
         self.assertEqual(self.api.funnels[-1]["name"], "«ГАЙД» to Direct or Comment")
