@@ -32,9 +32,9 @@ class ClientTests(unittest.TestCase):
     def answer(self, result: Any) -> str:
         return json.dumps({"result": {"content": [{"type": "text", "text": json.dumps(result)}]}})
 
-    def test_mailing_send_goes_as_one_tool_call(self) -> None:
+    def test_checked_mailing_send_goes_as_one_tool_call(self) -> None:
         with mock.patch.object(self.client, "_post", return_value=self.answer({"ok": True})) as post:
-            self.assertEqual(self.client.call("mailings_send", {"mailingId": "M1"}), {"ok": True})
+            self.assertEqual(self.client.call("mailings_send", {"mailingId": "M1"}, send_checked=True), {"ok": True})
         self.assertEqual(post.call_args.args[0]["params"], {"name": "mailings_send", "arguments": {"mailingId": "M1"}})
 
     def test_tool_error_answer_raises(self) -> None:
@@ -66,17 +66,15 @@ class CsvTests(unittest.TestCase):
 class SkillTextTests(unittest.TestCase):
     def test_send_is_never_in_the_code_block_that_builds_the_mailing(self) -> None:
         text = (SKILL / "SKILL.md").read_text(encoding="utf-8")
-        sending = [b for b in text.split("```")[1::2] if 'call("mailings_send"' in b]
-        self.assertTrue(sending)
-        for block in sending:
-            self.assertNotIn("mailings_create", block)
-            self.assertNotIn("mailings_update", block)
-            self.assertNotIn("datetime(2026", block)
+        for block in text.split("```")[1::2]:
+            if "mailings_create" in block:
+                self.assertNotIn("mailing.py send", block)
         self.assertIn("`mailings_send` не повторяй", text)
 
     def test_mailing_steps_and_place_in_system(self) -> None:
         text = (SKILL / "SKILL.md").read_text(encoding="utf-8")
-        self.assertIn('call("mailings_send"', text)
+        for command in ("mailing.py test-setup", "mailing.py test ", "mailing.py send"):
+            self.assertIn(command, text)
         self.assertIn("multipleClick", text)
         self.assertIn("## Место в системе", (SKILL / "README.md").read_text(encoding="utf-8"))
 

@@ -23,6 +23,8 @@ CLI use:
     python3 cp_client.py tools                      # list tools available to your key
     python3 cp_client.py call tags_list '{}'        # one call, JSON result to stdout
     python3 cp_client.py call automations_get_detail '{"automationId": "<uuid>"}'
+
+``mailings_send`` is refused here: mailings go only through mailing.py (test first, then confirmation).
 """
 from __future__ import annotations
 
@@ -137,13 +139,14 @@ def _rpc(method: str, params: dict[str, Any], timeout: int) -> dict[str, Any]:
     return _parse(_post(body, timeout))
 
 
-def call(tool: str, args: dict[str, Any], timeout: int = 120) -> Any:
+def call(tool: str, args: dict[str, Any], timeout: int = 120, *, send_checked: bool = False) -> Any:
     """Call one ChatPlace tool and return its decoded result.
 
     Args:
         tool: tool name, e.g. "mailings_create".
         args: tool arguments.
         timeout: request timeout in seconds.
+        send_checked: set only by mailing.py after its checks; without it mailings_send is refused.
 
     Returns:
         The tool result: parsed JSON if the tool answered with JSON text, else the text.
@@ -151,6 +154,9 @@ def call(tool: str, args: dict[str, Any], timeout: int = 120) -> Any:
     Raises:
         ChatPlaceError: on transport errors, JSON-RPC errors or a tool-level error.
     """
+    if tool == "mailings_send" and not send_checked:
+        raise ChatPlaceError("mailings_send напрямую запрещён: отправка только командой mailing.py send "
+                             "после теста (mailing.py test) и с --confirm")
     data = _rpc("tools/call", {"name": tool, "arguments": args}, timeout)
     result = data.get("result") or {}
     content = result.get("content") or []

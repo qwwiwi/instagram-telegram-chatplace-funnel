@@ -41,7 +41,7 @@ curl -sS -X POST "https://mcp.chatplace.io/mcp" \
 | `comments_create/update/delete/change_status` | правила публичных ответов |
 | `ref_links_create/update/delete/change_status` | реф-ссылки |
 | `mailings_create/update/delete/cancel/copy` | черновик рассылки: `update` меняет только `name`, `tags`, `withoutTags`; отмена и копия |
-| `mailings_send` | отправка `{mailingId, sentAt?, sentTimezone?}`: без `sentAt` уходит сразу – только по команде владельца |
+| `mailings_send` | отправка `{mailingId, sentAt?, sentTimezone?}`: без `sentAt` уходит сразу. Напрямую не вызывайте: только `mailing.py` из `telegram-broadcast` (тест и подтверждение) |
 | `media_files_upload` | загрузка картинки по публичному URL |
 | `bots_register_telegram`, `bots_update_telegram` | подключение Telegram-бота, смена токена |
 

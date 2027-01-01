@@ -1,11 +1,14 @@
 """Tests for gate.py: config validation and the build flow on a fake ChatPlace API."""
 from __future__ import annotations
 
+import contextlib
 import dataclasses
+import io
 import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import helpers
 import gate
@@ -24,11 +27,39 @@ DETAIL = {"steps": [{"messages": [
 ]}]}
 
 
+def chain(override: helpers.Handler) -> helpers.Handler:
+    """Answer the funnel list from ``Api`` and everything else from ``override``."""
+    api = Api()
+
+    def answer(tool: str, args: dict) -> object:
+        if tool in ("automations_quick_setup", "automations_list", "chats_list", "chats_messages"):
+            return api(tool, args)
+        return override(tool, args)
+
+    return answer
+
+
+class Api:
+    """ChatPlace stand-in: quick_setup adds a funnel named after its word; old funnels may share the word."""
+
+    def __init__(self, old: tuple[str, ...] = ()) -> None:
+        self.funnels = [{"id": i, "name": "Проверка подписки «ГАЙД»"} for i in old]
+        self.client_words: list[str] = []
+
+    def __call__(self, tool: str, args: dict) -> object:
+        if tool == "automations_quick_setup":
+            self.funnels.append({"id": "g1", "name": f"Проверка подписки «{args['startMessages'][0]}»"})
+            return {"success": True}
+        if tool == "automations_list":
+            return list(self.funnels)
+        if tool == "chats_list":
+            return [{"id": "me"}]
+        if tool == "chats_messages":
+            return [{"side": "client", "message": word} for word in self.client_words]
+        return handler(tool, args)
+
+
 def handler(tool: str, args: dict) -> object:
-    if tool == "automations_quick_setup":
-        return {"success": True}
-    if tool == "automations_list":
-        return [{"id": "g1", "name": "Проверка подписки «ГАЙД»"}]
     if tool == "automations_get_detail":
         return DETAIL
     if tool == "tags_list":
@@ -68,11 +99,15 @@ class ConfigTests(unittest.TestCase):
         self.assertIn("https", self.problems(after_buttons=[("Открыть", "http://example.com")]))
 
 
+def statuses(transport: helpers.FakeTransport, automation_id: str = "g1") -> list[str]:
+    return [a["status"] for a in transport.args_of("automations_change_status") if a["automationId"] == automation_id]
+
+
 class BuildTests(unittest.TestCase):
     def test_build_flow(self) -> None:
         cfg = dataclasses.replace(gate.load_config(EXAMPLE, env={}), welcome_media="media-1", after_media="media-2")
-        client, transport = make_client(handler)
-        self.assertEqual(gate.build(client, cfg, "TG-BOT"), "g1")
+        client, transport = make_client(Api())
+        self.assertEqual(gate.build(client, cfg, "TG-BOT").automation_id, "g1")
 
         setup = transport.args_of("automations_quick_setup")[0]
         self.assertEqual(setup["templateType"], "checkSubscription")
@@ -85,11 +120,56 @@ class BuildTests(unittest.TestCase):
         # the «get» button of both gate messages is connected to the condition block
         connected = [a for a in transport.args_of("automations_buttons_connect") if a["nextMessageId"] == "c"]
         self.assertEqual(len(connected), 2)
-        # banners and ref link
+        # banners
         self.assertEqual({a["mediaFileId"] for a in transport.args_of("automations_messages_attach_media")},
                          {"media-1", "media-2"})
-        ref = transport.args_of("ref_links_create")[0]
-        self.assertEqual((ref["slug"], ref["utm"], ref["automationId"]), ("gayd_ig", "instagram", "g1"))
+
+    def test_build_leaves_the_funnel_paused_and_unreachable(self) -> None:
+        cfg = gate.load_config(EXAMPLE, env={})
+        client, transport = make_client(Api())
+        state = gate.build(client, cfg, "TG-BOT")
+
+        word = transport.args_of("automations_quick_setup")[0]["startMessages"]
+        self.assertEqual(word, [state.test_word])
+        self.assertNotIn("ГАЙД", state.test_word)
+        self.assertEqual(statuses(transport), ["paused"])
+        self.assertNotIn("ref_links_create", transport.tools())
+        self.assertNotIn("automations_triggers_set", transport.tools())
+        # paused before the first edit
+        tools = transport.tools()
+        self.assertLess(tools.index("automations_change_status"), tools.index("automations_messages_update"))
+
+    def test_old_funnels_with_the_same_word_are_never_touched(self) -> None:
+        client, transport = make_client(Api(old=("old-1", "old-2")))
+        self.assertEqual(gate.build(client, gate.load_config(EXAMPLE, env={}), "TG-BOT").automation_id, "g1")
+        touched = {a.get("automationId") for t, a in transport.calls if t != "automations_list"}
+        self.assertFalse(touched & {"old-1", "old-2"})
+
+    def test_two_new_funnels_stop_the_build(self) -> None:
+        api = Api()
+
+        def twice(tool: str, args: dict) -> object:
+            if tool == "automations_quick_setup":
+                api(tool, args)
+                api.funnels.append({**api.funnels[-1], "id": "g2"})
+                return {"success": True}
+            return api(tool, args)
+
+        client, transport = make_client(twice)
+        with self.assertRaises(ChatPlaceError):
+            gate.build(client, gate.load_config(EXAMPLE, env={}), "TG-BOT")
+        self.assertNotIn("automations_messages_update", transport.tools())
+
+    def test_id_from_the_answer_must_not_be_an_old_funnel(self) -> None:
+        api = Api(old=("old-1",))
+
+        def answered(tool: str, args: dict) -> object:
+            return {"success": True, "automationId": "old-1"} if tool == "automations_quick_setup" else api(tool, args)
+
+        client, transport = make_client(answered)
+        with self.assertRaises(ChatPlaceError):
+            gate.build(client, gate.load_config(EXAMPLE, env={}), "TG-BOT")
+        self.assertNotIn("automations_change_status", transport.tools())
 
     def test_get_button_is_reusable_in_both_gate_messages(self) -> None:
         cfg = gate.load_config(EXAMPLE, env={})
@@ -100,7 +180,7 @@ class BuildTests(unittest.TestCase):
                 return {"id": f"btn{next(ids)}-{'url' if 'url' in args else 'get'}"}
             return handler(tool, args)
 
-        client, transport = make_client(numbered)
+        client, transport = make_client(chain(numbered))
         gate.build(client, cfg, "TG-BOT")
 
         get_ids = [a["buttonId"] for a in transport.args_of("automations_buttons_connect") if a["nextMessageId"] == "c"]
@@ -123,24 +203,26 @@ class BuildTests(unittest.TestCase):
                 return {"id": "tag-new"}
             return handler(tool, args)
 
-        client, transport = make_client(tags)
-        gate.build(client, cfg, "TG-BOT")
+        client, transport = make_client(chain(tags))
+        state = gate.build(client, cfg, "TG-BOT")
 
         self.assertEqual([a["name"] for a in transport.args_of("tags_create")], ["источник: youtube"])
-        self.assertEqual([a["tagIds"] for a in transport.args_of("ref_links_create")], [["tag-old"], ["tag-new"]])
+        self.assertEqual(state.source_tags, {"instagram": "tag-old", "youtube": "tag-new"})
 
     def test_tag_failure_stops_before_anything_is_built(self) -> None:
         def broken(tool: str, args: dict) -> object:
             return {} if tool == "tags_create" else handler(tool, args)
 
-        client, transport = make_client(broken)
+        client, transport = make_client(chain(broken))
         with self.assertRaises(ChatPlaceError):
             gate.build(client, gate.load_config(EXAMPLE, env={}), "TG-BOT")
         self.assertNotIn("automations_quick_setup", transport.tools())
 
     def test_missing_automation_raises(self) -> None:
         def no_list(tool: str, args: dict) -> object:
-            return [] if tool == "automations_list" else handler(tool, args)
+            if tool == "automations_list":
+                return []
+            return {"success": True} if tool == "automations_quick_setup" else handler(tool, args)
 
         client, _ = make_client(no_list)
         with self.assertRaises(ChatPlaceError):
@@ -150,7 +232,7 @@ class BuildTests(unittest.TestCase):
         def broken(tool: str, args: dict) -> object:
             return {} if tool == "automations_inline_buttons_create" else handler(tool, args)
 
-        client, _ = make_client(broken)
+        client, _ = make_client(chain(broken))
         with self.assertRaises(ChatPlaceError):
             gate.build(client, gate.load_config(EXAMPLE, env={}), "TG-BOT")
 
@@ -160,6 +242,47 @@ class BuildTests(unittest.TestCase):
         with self.assertRaises(ChatPlaceError):
             gate.build(client, bad, "TG-BOT")
         self.assertEqual(transport.calls, [])
+
+
+class ActivateTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.cfg = gate.load_config(EXAMPLE, env={})
+        self.api = Api()
+        self.client, self.transport = make_client(self.api)
+        self.state = gate.build(self.client, self.cfg, "TG-BOT")
+        self.built = len(self.transport.calls)
+
+    def test_needs_the_test_word_to_have_been_sent(self) -> None:
+        with self.assertRaises(ChatPlaceError):
+            gate.activate(self.client, self.cfg, self.state)
+        after = self.transport.tools()[self.built:]
+        self.assertFalse({"automations_triggers_set", "automations_change_status", "ref_links_create"} & set(after))
+
+    def test_turns_on_the_real_word_and_the_ref_link(self) -> None:
+        self.api.client_words = [self.state.test_word]
+        gate.activate(self.client, self.cfg, self.state)
+        self.assertEqual(self.transport.args_of("automations_triggers_set")[0]["startMessages"], ["ГАЙД"])
+        self.assertEqual(statuses(self.transport), ["paused", "active"])
+        ref = self.transport.args_of("ref_links_create")[0]
+        self.assertEqual((ref["slug"], ref["utm"], ref["automationId"]), ("gayd_ig", "instagram", "g1"))
+        with self.assertRaises(ChatPlaceError):
+            gate.activate(self.client, self.cfg, self.state)
+        self.assertEqual(len(self.transport.args_of("ref_links_create")), 1)
+
+    def test_command_needs_the_confirmation_flag(self) -> None:
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            gate.main(["activate", str(EXAMPLE)])
+
+    def test_build_then_activate_through_the_cli_state_file(self) -> None:
+        self.api = Api()
+        client, transport = make_client(self.api)
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gate.Client, "from_env", return_value=client), \
+                contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(gate.main(["--state-dir", tmp, "build", str(EXAMPLE), "--bot-id", "TG-BOT"]), 0)
+            self.assertEqual(gate.main(["--state-dir", tmp, "activate", str(EXAMPLE), "--tested"]), 1)
+            self.api.client_words = [transport.args_of("automations_quick_setup")[0]["startMessages"][0]]
+            self.assertEqual(gate.main(["--state-dir", tmp, "activate", str(EXAMPLE), "--tested"]), 0)
+        self.assertIn("status g1 active", out.getvalue())
 
 
 if __name__ == "__main__":
