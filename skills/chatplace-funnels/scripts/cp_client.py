@@ -86,6 +86,8 @@ def default_transport(url: str, headers: dict[str, str], body: bytes, timeout: i
     except urllib.error.URLError as exc:
         LOG.warning("urllib failed (%s), retrying through curl", exc.reason)
         return _curl_transport(url, headers, body, timeout)
+    except OSError as exc:  # a read timeout or a dropped connection: no curl retry, the call may have worked
+        raise ChatPlaceError(f"связь с ChatPlace оборвалась: {type(exc).__name__}") from exc
 
 
 def parse_response(raw: str) -> Any:

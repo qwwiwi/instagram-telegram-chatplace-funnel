@@ -98,6 +98,14 @@ class TransportFallbackTests(unittest.TestCase):
         curl.assert_not_called()
 
 
+class TimeoutTests(unittest.TestCase):
+    def test_a_read_timeout_is_a_chatplace_error(self) -> None:
+        # a traceback instead of ChatPlaceError skipped the «funnel may be on» warning
+        with mock.patch.object(cp_client.urllib.request, "urlopen", side_effect=TimeoutError()), \
+                self.assertRaises(ChatPlaceError):
+            cp_client.default_transport("https://x", {}, b"{}", 5)
+
+
 class StripPTests(unittest.TestCase):
     def test_strip_wrapper(self) -> None:
         self.assertEqual(cp_client.strip_p_wrapper("<p>Привет</p>"), "Привет")

@@ -152,6 +152,20 @@ class CreateFlowTests(unittest.TestCase):
         self.assertEqual(transport.tools().count("automations_list"), 1)
 
 
+class PauseFailureTests(unittest.TestCase):
+    def test_a_failed_pause_says_the_funnel_may_be_on(self) -> None:
+        api = Api()
+
+        def answer(tool: str, args: dict) -> object:
+            if tool == "automations_change_status":
+                return {"type": "error"}
+            return api(tool, args)
+
+        client, _ = make_client(answer)
+        with mock.patch("cp_client.time.sleep"), self.assertRaisesRegex(ChatPlaceError, "ВКЛЮЧЁННОЙ"):
+            codeword.create(client, good_config(), "BOT")
+
+
 class CommentRuleTests(unittest.TestCase):
     """A comment rule lives apart from the funnel: pausing the funnel does not pause it."""
 

@@ -90,7 +90,7 @@ python3 skills/chatplace-funnels/scripts/chatplace.py bots
 
 ## Воронка Instagram по кодовому слову
 
-См. скилл `instagram-codewords`. Коротко: `codeword.py create funnel.json --bot-id <ID>`.
+См. скилл `instagram-codewords`. Коротко: `codeword.py create funnel.json --bot-id <ID> --comment-rule`.
 Что делает скрипт: `automations_quick_setup` (шаблон `base`, триггеры `commentContains` + `messageEquals`, одно написание,
 тексты, кнопки, `autoAnswers`) -> находит новую воронку по спискам до и после создания -> **сразу ставит на паузу** ->
 снимает `<p>` -> добавляет остальные написания по одному через `automations_triggers_set`. Включение – отдельно:

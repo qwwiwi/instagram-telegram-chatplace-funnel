@@ -206,7 +206,8 @@ python3 skills/chatplace-funnels/scripts/codeword.py create funnel.json --bot-id
 ### Шаг 8. Публикация и аналитика
 
 1. Поставьте слово в подпись поста или рилса текстом: «Напиши ГАЙД в комментариях».
-2. Включите воронку: `chatplace.py status <id> active` (если не включали при тесте).
+2. Включите воронку и правило ответов: `chatplace.py status <id> active` и
+   `chatplace.py comment-status <ID правила> active` (если не включали при тесте). Выключаются тоже оба.
 3. Смотрите `chatplace.py health --bot-id <ID>` и `chatplace.py analytics <id> --from … --to …`; число вступивших по имени
    ссылки видно в Telegram (Управление каналом → Пригласительные ссылки).
 

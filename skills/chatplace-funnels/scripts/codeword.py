@@ -276,12 +276,16 @@ def create(client: Client, cfg: CodewordConfig, bot_id: str, comment_rule: bool 
         raise ChatPlaceError("конфиг не прошёл проверку: " + "; ".join(problems))
     before = automation_names(client, bot_id)
     setup_args = quick_setup_args(cfg, bot_id, auto_answers=not comment_rule)
-    response = client.call_retry("automations_quick_setup", setup_args, tries=1)
-    if isinstance(response, dict) and response.get("success") is False:
-        raise ChatPlaceError(f"quick_setup отклонён: {response}")
-    aid = new_automation_id(client, bot_id, response, before, cfg.word)
-    # The template is born active: pause it before the first edit.
-    client.call_retry("automations_change_status", {"automationId": aid, "status": "paused"})
+    try:
+        response = client.call_retry("automations_quick_setup", setup_args, tries=1)
+        if isinstance(response, dict) and response.get("success") is False:
+            raise ChatPlaceError(f"quick_setup отклонён: {response}")
+        aid = new_automation_id(client, bot_id, response, before, cfg.word)
+        # The template is born active: pause it before the first edit.
+        client.call_retry("automations_change_status", {"automationId": aid, "status": "paused"})
+    except ChatPlaceError as exc:
+        raise ChatPlaceError(f"{exc}. Воронка со словом «{cfg.word}» могла остаться ВКЛЮЧЁННОЙ: проверьте список "
+                             f"(chatplace.py automations) и поставьте её на паузу") from exc
     LOG.info("automation %s created and paused", aid)
     clean_p_wrappers(client, aid)
     for count in range(2, len(all_variants(cfg)) + 1):

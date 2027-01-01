@@ -185,8 +185,9 @@ def main(argv: list[str] | None = None) -> int:
     except ChatPlaceError as exc:
         print(f"Ошибка: {exc}", file=sys.stderr)
         return 1
+    switch = Path(__file__).resolve().parents[2] / "chatplace-funnels" / "scripts" / "chatplace.py"
     print(f"automation {automation_id} создана на паузе. Тест только себе: включите её "
-          f"(skills/chatplace-funnels/scripts/chatplace.py status {automation_id} active), напишите боту «{word}», "
+          f"(python3 {switch} status {automation_id} active), напишите боту «{word}», "
           f"затем поставьте на паузу. Метку «{cfg.buyer_tag}» после оплаты ставите вы: этот набор её не ставит.")
     return 0
 
