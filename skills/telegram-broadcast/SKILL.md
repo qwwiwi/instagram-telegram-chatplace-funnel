@@ -154,6 +154,9 @@ call("automations_list", {"botId": BOT_ID})
 своя ссылочная кнопка). Кнопка, которая должна запустить отдельную воронку, ведёт на
 action-блок с `run_automation {runAutomationId}`.
 
+Кнопки меню нажимают по многу раз, а по умолчанию кнопка одноразовая. После `automations_buttons_connect` каждой
+переходной кнопке меню поставь `automations_inline_buttons_setup {buttonId, subtype: "normal", multipleClick: true}`.
+
 Карточка без входящей кнопки – мёртвый контент: человек её никогда не увидит. После
 сборки проверить в `automations_get_detail`, что на каждую карточку показывает кнопка.
 

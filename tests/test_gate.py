@@ -97,6 +97,8 @@ class ConfigTests(unittest.TestCase):
         self.assertIn("channel_id", self.problems(channel_id=123))
         self.assertIn("slug", self.problems(slug="гайд"))
         self.assertIn("https", self.problems(after_buttons=[("Открыть", "http://example.com")]))
+        # one funnel has one invite button, so two sources would merge in the channel statistics
+        self.assertIn("один источник", self.problems(ref_sources=[("ig", "instagram"), ("yt", "youtube")]))
 
 
 def statuses(transport: helpers.FakeTransport, automation_id: str = "g1") -> list[str]:
@@ -199,22 +201,18 @@ class BuildTests(unittest.TestCase):
             steps = [t for t, a in transport.calls if a.get("buttonId") == button_id]
             self.assertEqual(steps, ["automations_buttons_connect", "automations_inline_buttons_setup"])
 
-    def test_every_ref_link_gets_a_source_tag(self) -> None:
-        cfg = dataclasses.replace(gate.load_config(EXAMPLE, env={}),
-                                  ref_sources=[("ig", "instagram"), ("yt", "youtube")])
+    def test_source_tag_is_found_or_created(self) -> None:
+        def known(tool: str, args: dict) -> object:
+            return [{"id": "tag-old", "name": "источник: instagram"}] if tool == "tags_list" else handler(tool, args)
 
-        def tags(tool: str, args: dict) -> object:
-            if tool == "tags_list":
-                return [{"id": "tag-old", "name": "источник: instagram"}]
-            if tool == "tags_create":
-                return {"id": "tag-new"}
-            return handler(tool, args)
+        client, transport = make_client(chain(known))
+        state = gate.build(client, gate.load_config(EXAMPLE, env={}), "TG-BOT")
+        self.assertEqual((state.source_tags, transport.args_of("tags_create")), ({"instagram": "tag-old"}, []))
 
-        client, transport = make_client(chain(tags))
-        state = gate.build(client, cfg, "TG-BOT")
-
-        self.assertEqual([a["name"] for a in transport.args_of("tags_create")], ["источник: youtube"])
-        self.assertEqual(state.source_tags, {"instagram": "tag-old", "youtube": "tag-new"})
+        client, transport = make_client(chain(handler))
+        state = gate.build(client, gate.load_config(EXAMPLE, env={}), "TG-BOT")
+        self.assertEqual([a["name"] for a in transport.args_of("tags_create")], ["источник: instagram"])
+        self.assertEqual(state.source_tags, {"instagram": "new-tags_create"})
 
     def test_tag_failure_stops_before_anything_is_built(self) -> None:
         def broken(tool: str, args: dict) -> object:

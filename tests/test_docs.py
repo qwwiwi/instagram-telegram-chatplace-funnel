@@ -63,6 +63,22 @@ class FormTypeRuleTests(unittest.TestCase):
 
 
 
+    def test_quick_setup_rule_and_tool_list_limit_form_types_to_instagram(self) -> None:
+        skill = (SKILLS / "chatplace-funnels" / "SKILL.md").read_text(encoding="utf-8")
+        rule = skill.split("\n2. **", 1)[1].split("\n3. **", 1)[0]
+        self.assertIn("Instagram", rule)
+        tools = (SKILLS / "chatplace-funnels" / "references" / "mcp-tools.md").read_text(encoding="utf-8")
+        row = next(line for line in tools.splitlines() if "_set_form_type" in line)
+        self.assertIn("только Instagram", row)
+
+
+class StartMenuTests(unittest.TestCase):
+    def test_start_menu_buttons_can_be_pressed_again(self) -> None:
+        text = (SKILLS / "telegram-broadcast" / "SKILL.md").read_text(encoding="utf-8")
+        menu = text.split("## Меню бота на `/start`", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("multipleClick: true", menu)
+
+
 class SellingCopyTests(unittest.TestCase):
     """The skill was made from an internal one: nothing internal may stay in the public text."""
 

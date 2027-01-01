@@ -143,6 +143,9 @@ def validate(cfg: GateConfig) -> list[str]:
             problems.append(f"кнопка «{text}»: ссылка должна начинаться с https://")
     if not cfg.after_buttons:
         problems.append("after_buttons: нужна хотя бы одна кнопка выдачи")
+    if len(cfg.ref_sources) != 1:
+        problems.append("ref_sources: один источник на воронку. Кнопка «Подписаться» одна, и вступления из разных "
+                        "источников слились бы в одной пригласительной ссылке")
     for name, text in (("welcome", cfg.welcome), ("nosub", cfg.nosub), ("after", cfg.after)):
         if re.search(r"https?://", text):
             problems.append(f"{name}: ссылки только в кнопках, не в тексте (иначе появится превью)")

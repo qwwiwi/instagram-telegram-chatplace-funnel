@@ -67,8 +67,9 @@ python3 skills/chatplace-funnels/scripts/chatplace.py bots
    **Это правило только для Instagram:** в Telegram поле `formType` не передавайте вообще. На `template` API отвечает
    отказом `Template form type is only available for Instagram bots`, а без поля в Telegram получаются обычные кнопки
    под сообщением.
-2. **Начинайте воронку с `automations_quick_setup`.** `automations_create` заводит первый блок в `QuickAnswer`, и удалить
-   первый блок API не даёт. `quick_setup` создаёт первые сообщения сразу в `Template`.
+2. **Воронку для Instagram начинайте с `automations_quick_setup`.** `automations_create` заводит первый блок в
+   `QuickAnswer`, и удалить первый блок API не даёт; `quick_setup` создаёт первые сообщения сразу в `Template`. В
+   Telegram это ограничение не действует: там подходит и `automations_create`.
 3. **Кнопку нельзя вешать на action-блок:** API примет, `get_detail` покажет, человек не увидит ничего.
 4. **`quick_setup` оборачивает тексты в `<p>…</p>`** – снимайте (`cp_client.clean_p_wrappers`, скрипты делают это сами).
 5. **Связи создаются один раз.** `automations_messages_connect` накапливает связи, а не заменяет; переподключить блок
@@ -155,7 +156,9 @@ python3 skills/chatplace-funnels/scripts/gate.py activate gate.json --tested    
 
 `ref_links_create {name, automationId, status: "active", keepPriority, slug, utm, tagIds?}` -> ссылка
 `https://t.me/<бот>?start=<slug>`. Под разные источники – разные ссылки на одну воронку с разными `utm`.
-Именование: `<слово>_<источник>`, например `gayd_ig`. В `start` – только латиница, цифры, `-` и `_`.
+Именование: `<слово>_<источник>`, например `gayd_ig`. У воронки с
+проверкой подписки кнопка-приглашение одна, поэтому `gate.py` принимает один источник на воронку: иначе вступления из
+разных источников слились бы. В `start` – только латиница, цифры, `-` и `_`.
 Если у человека чат с ботом уже открыт, клиент может прислать голый `/start`; для новых людей параметр доезжает – проверяйте с чистого аккаунта.
 
 **Метка источника на каждой реф-ссылке.** Поле `utm` видно только в общем счётчике ссылки: в карточке человека его нет.
