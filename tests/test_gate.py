@@ -141,6 +141,20 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(created.count("Подписаться"), 2)
         self.assertNotIn("Подписаться на канал", created)
 
+    def test_new_funnel_is_found_by_its_upper_cased_name(self) -> None:
+        # ChatPlace upper-cases the word in the name; somebody else's funnel appears at the same moment
+        api = Api()
+
+        def answer(tool: str, args: dict) -> object:
+            if tool != "automations_quick_setup":
+                return api(tool, args)
+            api.funnels += [{"id": "x", "name": "Чужая"},
+                            {"id": "g1", "name": f"«{args['startMessages'][0].upper()}» to Message"}]
+            return {"success": True}
+
+        client, _ = make_client(answer)
+        self.assertEqual(gate.build(client, gate.load_config(EXAMPLE, env={}), "TG-BOT").automation_id, "g1")
+
     def test_build_leaves_the_funnel_paused_and_unreachable(self) -> None:
         cfg = gate.load_config(EXAMPLE, env={})
         client, transport = make_client(Api())

@@ -191,7 +191,8 @@ python3 skills/chatplace-funnels/scripts/codeword.py create funnel.json --bot-id
 python3 skills/chatplace-funnels/scripts/codeword.py create funnel.json --bot-id <ID Instagram-бота>
 ```
 
-Воронка создаётся **на паузе**. В `button_link` стоит реф-ссылка бота из шага 5.
+Воронка остаётся **на паузе** (ChatPlace создаёт её включённой, скрипт сразу ставит паузу – берите новое слово,
+которое ещё нигде не опубликовано). В `button_link` стоит реф-ссылка бота из шага 5.
 
 ### Шаг 7. Тест слова до публикации
 

@@ -75,67 +75,82 @@ class ArgsTests(unittest.TestCase):
         self.assertEqual(codeword.triggers_args(cfg, "A", 2)["startMessages"], ["ГАЙД", "Гайд"])
         self.assertEqual(codeword.triggers_args(cfg, "A", 3)["startFrequency"], 0)
 
-    def test_plan_ends_paused(self) -> None:
+    def test_plan_pauses_right_after_quick_setup(self) -> None:
         calls = codeword.plan(good_config(), "BOT", comment_rule=True)
         self.assertEqual(calls[0][0], "automations_quick_setup")
-        self.assertEqual(calls[-1], ("automations_change_status", {"automationId": "<AUTOMATION_ID>", "status": "paused"}))
+        self.assertEqual(calls[1], ("automations_change_status", {"automationId": "<AUTOMATION_ID>", "status": "paused"}))
         self.assertIn("comments_create", [t for t, _ in calls])
 
 
-class CreateFlowTests(unittest.TestCase):
-    @staticmethod
-    def handler(tool: str, args: dict) -> object:
+class Api:
+    """ChatPlace stand-in: quick_setup adds the funnels in ``born`` to the ones in ``old``."""
+
+    def __init__(self, old: tuple[str, ...] = ("Другая",), born: tuple[str, ...] = ("«ГАЙД» to Direct or Comment",),
+                 answer_id: str = "") -> None:
+        self.funnels = [{"id": f"old-{i}", "name": n} for i, n in enumerate(old)]
+        self.born = [{"id": f"auto-{i + 1}", "name": n} for i, n in enumerate(born)]
+        self.answer_id = answer_id
+
+    def __call__(self, tool: str, args: dict) -> object:
         if tool == "automations_quick_setup":
-            return {"success": True}
+            self.funnels = self.funnels + self.born
+            return {"success": True, **({"automationId": self.answer_id} if self.answer_id else {})}
         if tool == "automations_list":
-            return [{"id": "other", "name": "Другая"}, {"id": "auto-1", "name": "Слово «ГАЙД»"}]
+            return list(self.funnels)
         if tool == "automations_get_detail":
             return {"status": "paused", "steps": [{"messages": [{"id": "m1", "text": "<p>Привет</p>"}]}]}
         return {"ok": True}
 
-    def test_create_runs_steps_in_order_and_stays_paused(self) -> None:
-        client, transport = make_client(self.handler)
+
+class CreateFlowTests(unittest.TestCase):
+    def test_create_pauses_before_it_edits_anything(self) -> None:
+        # quick_setup creates the funnel switched on, so the pause cannot wait for the edits
+        client, transport = make_client(Api())
         aid = codeword.create(client, good_config(), "BOT", comment_rule=True)
         self.assertEqual(aid, "auto-1")
         self.assertEqual(transport.tools(), [
-            "automations_quick_setup", "automations_list", "automations_get_detail",
-            "automations_messages_update", "automations_triggers_set", "automations_triggers_set",
-            "comments_create", "automations_change_status"])
+            "automations_list", "automations_quick_setup", "automations_list", "automations_change_status",
+            "automations_get_detail", "automations_messages_update", "automations_triggers_set",
+            "automations_triggers_set", "comments_create"])
         self.assertEqual(transport.args_of("automations_messages_update"), [{"messageId": "m1", "text": "Привет"}])
-        self.assertEqual(transport.args_of("automations_change_status")[0]["status"], "paused")
+        self.assertEqual(transport.args_of("automations_change_status"),
+                         [{"automationId": "auto-1", "status": "paused"}])
         self.assertEqual(transport.args_of("comments_create")[0]["type"], "equals")
 
-    def test_activate_flag_sets_active(self) -> None:
-        client, transport = make_client(self.handler)
+    def test_activate_flag_sets_active_at_the_end(self) -> None:
+        client, transport = make_client(Api())
         codeword.create(client, good_config(), "BOT", activate=True)
-        self.assertEqual(transport.args_of("automations_change_status")[0]["status"], "active")
+        self.assertEqual(transport.calls[-1],
+                         ("automations_change_status", {"automationId": "auto-1", "status": "active"}))
 
     def test_invalid_config_makes_no_calls(self) -> None:
-        client, transport = make_client(self.handler)
+        client, transport = make_client(Api())
         bad = dataclasses.replace(good_config(), auto_answers=["Один"])
         with self.assertRaises(ChatPlaceError):
             codeword.create(client, bad, "BOT")
         self.assertEqual(transport.calls, [])
 
-    def test_ambiguous_automation_name_raises(self) -> None:
-        def handler(tool: str, args: dict) -> object:
-            if tool == "automations_list":
-                return [{"id": "1", "name": "ГАЙД"}, {"id": "2", "name": "гайд копия"}]
-            return {"success": True}
+    def test_old_funnel_with_the_word_in_its_name_is_left_alone(self) -> None:
+        client, transport = make_client(Api(old=("«ГАЙДЫ» to Direct or Comment",)))
+        self.assertEqual(codeword.create(client, good_config(), "BOT"), "auto-1")
+        edited = {a.get("automationId") for _, a in transport.calls if "automationId" in a}
+        self.assertEqual(edited, {"auto-1"})
 
-        client, _ = make_client(handler)
+    def test_no_new_funnel_changes_nothing(self) -> None:
+        client, transport = make_client(Api(old=("«ГАЙД» to Direct or Comment",), born=()))
         with self.assertRaises(ChatPlaceError):
             codeword.create(client, good_config(), "BOT")
+        self.assertNotIn("automations_change_status", transport.tools())
+        self.assertNotIn("automations_triggers_set", transport.tools())
+
+    def test_two_new_funnels_are_told_apart_by_the_word_in_any_case(self) -> None:
+        client, _ = make_client(Api(born=("Чужая", "«Гайд» to Direct or Comment")))
+        self.assertEqual(codeword.create(client, good_config(), "BOT"), "auto-2")
 
     def test_id_from_quick_setup_answer_is_used(self) -> None:
-        def handler(tool: str, args: dict) -> object:
-            if tool == "automations_quick_setup":
-                return {"success": True, "automationId": "from-answer"}
-            return self.handler(tool, args)
-
-        client, transport = make_client(handler)
+        client, transport = make_client(Api(answer_id="from-answer"))
         self.assertEqual(codeword.create(client, good_config(), "BOT"), "from-answer")
-        self.assertNotIn("automations_list", transport.tools())
+        self.assertEqual(transport.tools().count("automations_list"), 1)
 
 
 class CliTests(unittest.TestCase):

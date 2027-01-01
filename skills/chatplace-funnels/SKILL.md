@@ -89,14 +89,18 @@ python3 skills/chatplace-funnels/scripts/chatplace.py bots
 
 См. скилл `instagram-codewords`. Коротко: `codeword.py create funnel.json --bot-id <ID>`.
 Что делает скрипт: `automations_quick_setup` (шаблон `base`, триггеры `commentContains` + `messageEquals`, одно написание,
-тексты, кнопки, `autoAnswers`) -> ищет созданную воронку -> снимает `<p>` -> добавляет остальные написания по одному через
-`automations_triggers_set` -> ставит паузу. Включение – отдельно: `chatplace.py status <id> active` или `--activate`.
+тексты, кнопки, `autoAnswers`) -> находит новую воронку по спискам до и после создания -> **сразу ставит на паузу** ->
+снимает `<p>` -> добавляет остальные написания по одному через `automations_triggers_set`. Включение – отдельно:
+`chatplace.py status <id> active` или `--activate`.
+
+`quick_setup` создаёт воронку **включённой** – и по шаблону `base` тоже. Пока скрипт не поставил паузу (несколько
+секунд), слово уже работает, поэтому берите новое слово, которое ещё нигде не опубликовано.
 
 Поля `quick_setup` для `base`: `botId`, `templateType`, `triggerType` (список), `startMessages`, `welcomeMessage`,
 `welcomeButton`, `photoId` (id картинки из `media_files_upload`), `messageWithLink`, `buttonText`, `buttonLink`,
 `reminderMessage`, `autoAnswers`. Отложенная карточка: `additionalMaterialMessage`, `additionalMaterialDelayType`,
-`additionalMaterialDelayValue`. Что вернёт `quick_setup` и как называется созданная воронка в списке – скрипт ищет её по
-слову в названии; если не нашёл, передайте `--automation-id`.
+`additionalMaterialDelayValue`. `quick_setup` отвечает без id воронки; в списке она называется
+`«СЛОВО» to Direct or Comment` (в боте – `«СЛОВО» to Message`).
 
 Отдельное правило публичного ответа (`comments_create`, `type: "equals"`, `startMessages`, `answers`) включается
 флагом `--comment-rule`. Если `autoAnswers` в `quick_setup` уже создаёт публичные ответы, второе правило может дублировать –

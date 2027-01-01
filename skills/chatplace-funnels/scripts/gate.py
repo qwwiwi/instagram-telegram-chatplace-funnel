@@ -48,7 +48,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from cp_client import ChatPlaceError, Client, iter_messages  # noqa: E402
+from cp_client import ChatPlaceError, Client, automation_names, iter_messages, new_automation_id  # noqa: E402
 
 LOG = logging.getLogger("gate")
 
@@ -223,34 +223,6 @@ def _items(result: Any) -> list[dict[str, Any]]:
     return [x for x in raw if isinstance(x, dict)]
 
 
-def _funnels(client: Client, bot_id: str) -> dict[str, str]:
-    """Automation id -> name."""
-    listing = client.call_retry("automations_list", {"botId": bot_id})
-    return {str(a["id"]): str(a.get("name", "")) for a in _items(listing) if a.get("id")}
-
-
-def _created_funnel(client: Client, bot_id: str, setup: dict[str, Any], before: dict[str, str],
-                    test_word: str) -> str:
-    """Return the id of the funnel quick_setup has just made, never of one that existed before.
-
-    Raises:
-        ChatPlaceError: If the new funnel cannot be told apart.
-    """
-    answered = setup.get("automationId") or setup.get("id")
-    if answered:
-        candidates = [str(answered)] if str(answered) not in before else []
-    else:
-        new = {i: n for i, n in _funnels(client, bot_id).items() if i not in before}
-        candidates = list(new)
-        if len(candidates) > 1:
-            candidates = [i for i in candidates if test_word in new[i]]
-    if len(candidates) != 1:
-        raise ChatPlaceError(
-            f"не могу однозначно определить новую воронку (подходит: {len(candidates)}). Ничего не менял. "
-            f"Найдите в кабинете воронку со словом «{test_word}» и поставьте на паузу или удалите")
-    return candidates[0]
-
-
 def build(client: Client, cfg: GateConfig, bot_id: str) -> GateState:
     """Create one gated funnel: paused, on a random test word, without ref links.
 
@@ -265,11 +237,11 @@ def build(client: Client, cfg: GateConfig, bot_id: str) -> GateState:
         raise ChatPlaceError("конфиг не прошёл проверку: " + "; ".join(problems))
     source_tags = _source_tags(client, cfg)
     test_word = "test" + re.sub(r"[^a-z0-9]", "", cfg.slug) + secrets.token_hex(4)
-    before = _funnels(client, bot_id)
+    before = automation_names(client, bot_id)
     setup = client.call_retry("automations_quick_setup", quick_setup_args(cfg, bot_id, test_word), tries=1)
     if not (isinstance(setup, dict) and setup.get("success")):
         raise ChatPlaceError(f"quick_setup не удался: {setup}")
-    aid = _created_funnel(client, bot_id, setup, before, test_word)
+    aid = new_automation_id(client, bot_id, setup, before, test_word)
     # The template is born active: pause it before the first edit.
     client.call_retry("automations_change_status", {"automationId": aid, "status": "paused"})
 
