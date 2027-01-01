@@ -169,6 +169,12 @@ class LinksTests(unittest.TestCase):
         self.assertEqual(links.add_person("https://example.com/p"),
                          "https://example.com/p?utm_term={{acq_source}}&tg_id={{telegramUserId}}")
 
+    def test_add_utm_keeps_chatplace_placeholders_literal(self) -> None:
+        url = links.add_utm("https://example.com/p?tg_id={{telegramUserId}}&q=a%20b",
+                            "telegram", "bot", "w", "{{acq_source}}")
+        self.assertEqual(url, "https://example.com/p?tg_id={{telegramUserId}}&q=a%20b"
+                              "&utm_source=telegram&utm_medium=bot&utm_campaign=w&utm_content={{acq_source}}")
+
     def test_person_params_are_not_for_telegram_links(self) -> None:
         for url in ("https://t.me/your_bot?start=x", "https://telegram.me/your_bot", "example.com/p"):
             with self.assertRaises(ValueError):

@@ -32,7 +32,7 @@ description: >-
   Нужен установленный `curl`. Не проверено на вашей сети – проверьте.
 - Ключ и Bot id: по нашему опыту API работает только при действующем тарифе Pro или Premium (иначе 403
   `Active Pro or Premium subscription required`); где выдаётся ключ и не изменились ли условия – проверьте в кабинете
-  ChatPlace. Bot id: `python3 scripts/chatplace.py bots` (вызов `bots_list`).
+  ChatPlace. Bot id: `python3 skills/chatplace-funnels/scripts/chatplace.py bots` (вызов `bots_list`).
 - Instagram-бот и Telegram-бот в ChatPlace – разные боты. В исходниках у каждого пространства был свой ключ, и ключ одного
   не видел бота другого. Если у вас так же – второй ключ положите в другую переменную и передайте `--key-env`
   (например `gate.py build ... --key-env CHATPLACE_TG_API_KEY`). Если ключ один – ничего менять не нужно.
@@ -106,11 +106,11 @@ python3 skills/chatplace-funnels/scripts/chatplace.py bots
 См. скилл `telegram-bot-setup` (создание бота, права, инвайты). Сборка воронки:
 
 ```bash
-python3 scripts/gate.py check gate.json
-python3 scripts/gate.py build gate.json --bot-id <ID Telegram-бота в ChatPlace>   # собирает и ставит на паузу
-python3 scripts/chatplace.py status <ID воронки> active                           # для теста
+python3 skills/chatplace-funnels/scripts/gate.py check gate.json
+python3 skills/chatplace-funnels/scripts/gate.py build gate.json --bot-id <ID Telegram-бота в ChatPlace>   # собирает и ставит на паузу
+python3 skills/chatplace-funnels/scripts/chatplace.py status <ID воронки> active                           # для теста
 # напишите боту тестовое слово, которое напечатал build, и пройдите воронку до выдачи
-python3 scripts/gate.py activate gate.json --tested                               # настоящее слово и реф-ссылка
+python3 skills/chatplace-funnels/scripts/gate.py activate gate.json --tested                               # настоящее слово и реф-ссылка
 ```
 
 Схема:
@@ -163,9 +163,9 @@ python3 scripts/gate.py activate gate.json --tested                             
 карточке и в фильтре рассылок видно, откуда человек. `gate.py` находит такую метку или создаёт её сам. Руками:
 
 ```bash
-python3 scripts/chatplace.py tags-list                                   # уже есть метка?
-python3 scripts/chatplace.py tags-create "источник: instagram"           # если нет
-python3 scripts/chatplace.py ref-create --name gayd_ig --automation-id <ID> --slug gayd_ig \
+python3 skills/chatplace-funnels/scripts/chatplace.py tags-list                          # уже есть метка?
+python3 skills/chatplace-funnels/scripts/chatplace.py tags-create "источник: instagram"  # если нет
+python3 skills/chatplace-funnels/scripts/chatplace.py ref-create --name gayd_ig --automation-id <ID> --slug gayd_ig \
   --utm instagram --tag-id <ID метки>
 ```
 
@@ -191,8 +191,8 @@ python3 scripts/chatplace.py ref-create --name gayd_ig --automation-id <ID> --sl
 ## Аналитика и проверка здоровья
 
 ```bash
-python3 scripts/chatplace.py health --bot-id <ID>            # статус бота + клиенты и конверсии по каждой воронке
-python3 scripts/chatplace.py analytics <id> --from 2026-01-01 --to 2026-01-31   # totalClients.currentPeriod
+python3 skills/chatplace-funnels/scripts/chatplace.py health --bot-id <ID>   # статус бота, клиенты и конверсии
+python3 skills/chatplace-funnels/scripts/chatplace.py analytics <id> --from 2026-01-01 --to 2026-01-31   # totalClients.currentPeriod
 ```
 
 `health` использует `bots_get` (`statusName`, `username`, `followersCount`) и `automations_list_with_stats`

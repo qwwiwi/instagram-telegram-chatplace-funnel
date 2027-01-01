@@ -28,7 +28,7 @@ from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from cp_client import ChatPlaceError, call  # noqa: E402
+from broadcast_client import ChatPlaceError, call  # noqa: E402
 
 log = logging.getLogger("mailing")
 

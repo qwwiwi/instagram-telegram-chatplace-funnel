@@ -15,14 +15,14 @@ Cloudflare front of the API with HTTP 403.
 Library use:
 
     import sys; sys.path.insert(0, "<skill dir>/scripts")
-    from cp_client import call
+    from broadcast_client import call
     tags = call("tags_list", {})
 
 CLI use:
 
-    python3 cp_client.py tools                      # list tools available to your key
-    python3 cp_client.py call tags_list '{}'        # one call, JSON result to stdout
-    python3 cp_client.py call automations_get_detail '{"automationId": "<uuid>"}'
+    python3 broadcast_client.py tools                      # list tools available to your key
+    python3 broadcast_client.py call tags_list '{}'        # one call, JSON result to stdout
+    python3 broadcast_client.py call automations_get_detail '{"automationId": "<uuid>"}'
 
 ``mailings_send`` is refused here: mailings go only through mailing.py (test first, then confirmation).
 """
@@ -44,7 +44,7 @@ ENDPOINT = os.environ.get("CHATPLACE_MCP_URL", "https://mcp.chatplace.io/mcp")
 KEY_VAR = "CHATPLACE_API_KEY"
 FILE_VAR = "CHATPLACE_ENV_FILE"
 
-log = logging.getLogger("cp_client")
+log = logging.getLogger("broadcast_client")
 
 
 class ChatPlaceError(RuntimeError):

@@ -72,7 +72,7 @@ description: >-
 `utm_term={{acq_source}}&tg_id={{telegramUserId}}`. ChatPlace подставит значения каждому получателю сам.
 
 ```bash
-python3 scripts/links.py utm https://example.com/pay --source telegram --medium bot --campaign gayd --person
+python3 skills/funnel-links/scripts/links.py utm https://example.com/pay --source telegram --medium bot --campaign gayd --person
 # https://example.com/pay?utm_source=telegram&utm_medium=bot&utm_campaign=gayd&utm_term={{acq_source}}&tg_id={{telegramUserId}}
 ```
 
@@ -87,12 +87,14 @@ python3 scripts/links.py utm https://example.com/pay --source telegram --medium 
 
 ## Команды
 
+Команды – из корня репозитория. Если скиллы установлены в `~/.claude/skills`, замените `skills/` на `~/.claude/skills/`.
+
 ```bash
-python3 scripts/links.py slug "Новый Урок"                       # novyy-urok
-python3 scripts/links.py bot-link your_bot gayd_ig               # https://t.me/your_bot?start=gayd_ig
-python3 scripts/links.py utm https://example.com/guide --source telegram --medium bot --campaign gayd
-python3 scripts/links.py check "https://t.me/+AbCdEfGh"          # форма инвайта
-python3 scripts/links.py utm https://example.com/pay --source telegram --medium bot --campaign gayd --person  # свой сайт
+python3 skills/funnel-links/scripts/links.py slug "Новый Урок"                       # novyy-urok
+python3 skills/funnel-links/scripts/links.py bot-link your_bot gayd_ig               # https://t.me/your_bot?start=gayd_ig
+python3 skills/funnel-links/scripts/links.py utm https://example.com/guide --source telegram --medium bot --campaign gayd
+python3 skills/funnel-links/scripts/links.py check "https://t.me/+AbCdEfGh"          # форма инвайта
+python3 skills/funnel-links/scripts/links.py utm https://example.com/pay --source telegram --medium bot --campaign gayd --person  # свой сайт
 ```
 
 ## Короткие ссылки (необязательно)
@@ -103,10 +105,10 @@ python3 scripts/links.py utm https://example.com/pay --source telegram --medium 
 ```bash
 export SHLINK_BASE_URL=https://go.example.com   # ваш домен, не чужой
 export SHLINK_API_KEY=...                        # ключ Shlink, в .env
-scripts/shlink.sh create  gayd-ig "https://t.me/your_bot?start=gayd_ig" "Гайд, Instagram"
-scripts/shlink.sh check   gayd-ig       # ожидается 302 и адрес назначения
-scripts/shlink.sh repoint gayd-ig "https://t.me/your_bot?start=gayd_bio"
-scripts/shlink.sh visits  gayd-ig 2026-01-31T12:00:00Z
+skills/funnel-links/scripts/shlink.sh create  gayd-ig "https://t.me/your_bot?start=gayd_ig" "Гайд, Instagram"
+skills/funnel-links/scripts/shlink.sh check   gayd-ig       # ожидается 302 и адрес назначения
+skills/funnel-links/scripts/shlink.sh repoint gayd-ig "https://t.me/your_bot?start=gayd_bio"
+skills/funnel-links/scripts/shlink.sh visits  gayd-ig 2026-01-31T12:00:00Z
 ```
 
 Слаг – латиница, цифры, дефис. Не занимайте чужие слаги: сначала `get`. Эндпоинты REST v3 и формат запросов взяты

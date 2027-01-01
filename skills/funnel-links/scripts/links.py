@@ -51,11 +51,11 @@ def add_utm(url: str, source: str, medium: str, campaign: str, content: str = ""
     campaign = code word or product, content = post or occasion.
     """
     parts = urllib.parse.urlsplit(url)
-    query = urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
     wanted = {"utm_source": source, "utm_medium": medium, "utm_campaign": campaign, "utm_content": content}
-    query = [(k, v) for k, v in query if k not in wanted]
-    query += [(k, v) for k, v in wanted.items() if v]
-    return urllib.parse.urlunsplit(parts._replace(query=urllib.parse.urlencode(query)))
+    # Parameters we do not set are kept byte for byte: re-encoding would break ChatPlace {{placeholders}}.
+    query = [p for p in parts.query.split("&") if p and urllib.parse.unquote_plus(p.split("=", 1)[0]) not in wanted]
+    new = urllib.parse.urlencode([(k, v) for k, v in wanted.items() if v], safe="{}")
+    return urllib.parse.urlunsplit(parts._replace(query="&".join([*query, *([new] if new else [])])))
 
 
 def add_person(url: str) -> str:

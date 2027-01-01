@@ -103,6 +103,13 @@ def statuses(transport: helpers.FakeTransport, automation_id: str = "g1") -> lis
     return [a["status"] for a in transport.args_of("automations_change_status") if a["automationId"] == automation_id]
 
 
+class CheckCommandTests(unittest.TestCase):
+    def test_check_command_runs_on_the_example(self) -> None:
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(gate.main(["check", str(EXAMPLE)]), 0)
+        self.assertIn("конфиг готов", out.getvalue())
+
+
 class BuildTests(unittest.TestCase):
     def test_build_flow(self) -> None:
         cfg = dataclasses.replace(gate.load_config(EXAMPLE, env={}), welcome_media="media-1", after_media="media-2")

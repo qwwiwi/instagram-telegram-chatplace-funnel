@@ -365,7 +365,9 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Telegram channel-gate funnel builder")
     ap.add_argument("--state-dir", type=Path, default=Path("out"))
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("check", help="validate a gate config").add_argument("config", type=Path)
+    chk = sub.add_parser("check", help="validate a gate config")
+    chk.add_argument("config", type=Path)
+    chk.set_defaults(dry_run=False)
     bd = sub.add_parser("build", help="build the funnel in ChatPlace")
     bd.add_argument("config", type=Path)
     bd.add_argument("--bot-id", default=os.environ.get("CHATPLACE_TG_BOT_ID", ""))
@@ -380,7 +382,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         cfg = load_config(args.config)
         problems = validate(cfg)
-        if args.cmd == "check" or getattr(args, "dry_run", False):
+        if args.cmd != "activate" and (args.cmd == "check" or args.dry_run):
             for item in problems:
                 print(f"- {item}", file=sys.stderr)
             if args.dry_run and not problems:
@@ -400,10 +402,11 @@ def main(argv: list[str] | None = None) -> int:
         state = build(Client.from_env(env_name=args.key_env), cfg, args.bot_id)
         _save_state(_state_path(args.state_dir, cfg), state)
         key = "" if args.key_env == "CHATPLACE_API_KEY" else f"--key-env {args.key_env} "
+        scripts = Path(__file__).resolve().parent  # full paths: the commands work from any folder
         print(f"automation {state.automation_id} собрана и стоит на паузе. Дальше:\n"
-              f"1. chatplace.py {key}status {state.automation_id} active\n"
+              f"1. python3 {scripts / 'chatplace.py'} {key}status {state.automation_id} active\n"
               f"2. напишите боту «{state.test_word}» и пройдите воронку до выдачи\n"
-              f"3. gate.py activate {args.config} --tested")
+              f"3. python3 {scripts / 'gate.py'} activate {args.config} --tested {key}".rstrip())
         return 0
     except ChatPlaceError as exc:
         print(f"Ошибка: {exc}", file=sys.stderr)

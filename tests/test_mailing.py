@@ -63,7 +63,7 @@ class FakeApi:
 class MailingCommandTests(unittest.TestCase):
     def setUp(self) -> None:
         self.api = FakeApi()
-        client = load("cp_client")
+        client = load("broadcast_client")
         client.call = self.api  # type: ignore[attr-defined]
         self.mailing = load("mailing", client)
         tmp = tempfile.TemporaryDirectory()
@@ -170,12 +170,12 @@ class MailingCommandTests(unittest.TestCase):
 
 class DirectSendTests(unittest.TestCase):
     def test_broadcast_client_refuses_a_plain_mailings_send(self) -> None:
-        client = load("cp_client")
+        client = load("broadcast_client")
         with mock.patch.object(client, "_post") as post:
             with self.assertRaises(client.ChatPlaceError):
                 client.call("mailings_send", {"mailingId": "M1"})
-            with mock.patch("sys.argv", ["cp_client.py", "call", "mailings_send", '{"mailingId": "M1"}']), \
-                    self.assertLogs("cp_client", "ERROR"):
+            with mock.patch("sys.argv", ["broadcast_client.py", "call", "mailings_send", '{"mailingId": "M1"}']), \
+                    self.assertLogs("broadcast_client", "ERROR"):
                 self.assertEqual(client.main(), 1)
         post.assert_not_called()
 

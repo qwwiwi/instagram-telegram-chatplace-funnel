@@ -78,7 +78,7 @@ python3 skills/codex-image/scripts/brief.py prompt brief.json     # промпт
 ## Рендер квадрата для директа Instagram
 
 ```bash
-export CHROME_BIN=/path/to/chromium      # любой Chrome/Chromium
+export CHROME_BIN=/path/to/chromium      # только если скрипт сам не нашёл Chrome или Chromium
 python3 skills/funnel-banners/scripts/render_banner.py out-ig/ --square \
   --cover cover.jpg --pill "БЕСПЛАТНЫЙ ГАЙД" --hint "жми «Хочу гайд» ↓" --png
 ```
@@ -89,7 +89,7 @@ python3 skills/funnel-banners/scripts/render_banner.py out-ig/ --square \
 ## Рендер баннера выдачи
 
 ```bash
-export CHROME_BIN=/path/to/chromium      # любой Chrome/Chromium
+export CHROME_BIN=/path/to/chromium      # только если скрипт сам не нашёл Chrome или Chromium
 python3 skills/funnel-banners/scripts/render_banner.py out/ \
   --brand "Your Brand" --sub "Гайд «Первый AI-агент»" --cover cover.jpg --png
 ```

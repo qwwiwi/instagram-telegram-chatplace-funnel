@@ -29,8 +29,8 @@ metadata: {"openclaw":{"requires":{"env":["CHATPLACE_API_KEY"],"bins":["python3"
   есть и Instagram, и Telegram в разных пространствах – у каждого свой ключ, и ключ одного
   не видит бота другого. «Доступа нет» по одному ключу – сначала проверь, тот ли это ключ.
   Если в `.env` этого набора телеграм-ключ лежит отдельно (`CHATPLACE_TG_API_KEY`), запускай скрипты так:
-  `CHATPLACE_API_KEY="$CHATPLACE_TG_API_KEY" python3 scripts/cp_client.py ...`.
-- `python3` 3.9+ и `curl` 7.55+ (клиент передаёт заголовок через `-H @-`).
+  `CHATPLACE_API_KEY="$CHATPLACE_TG_API_KEY" python3 skills/telegram-broadcast/scripts/broadcast_client.py ...`.
+- `python3` 3.10+ и `curl` 7.55+ (клиент передаёт заголовок через `-H @-`).
 
 ## Подключение
 
@@ -43,19 +43,22 @@ export CHATPLACE_API_KEY=...            # в shell-профиле или мен�
 export CHATPLACE_ENV_FILE=~/.config/chatplace/chatplace.env
 ```
 
-Клиент – `scripts/cp_client.py`. Он ходит в MCP-сервер ChatPlace
+Клиент – `scripts/broadcast_client.py`. Он ходит в MCP-сервер ChatPlace
 (`https://mcp.chatplace.io/mcp`, JSON-RPC `tools/call`) через `curl`: обычный `urllib`
 бывает отрезан Cloudflare с 403. Ключ уходит в curl через stdin и не попадает ни в список
 процессов, ни в вывод.
 
 ```bash
-python3 scripts/cp_client.py tools                   # какие инструменты доступны ключу
-python3 scripts/cp_client.py call tags_list '{}'     # один вызов, JSON в stdout
+python3 skills/telegram-broadcast/scripts/broadcast_client.py tools                   # что доступно ключу
+python3 skills/telegram-broadcast/scripts/broadcast_client.py call tags_list '{}'     # один вызов, JSON в stdout
 ```
 
+Команды и пути в этом скилле – из корня репозитория. Если скиллы установлены в `~/.claude/skills`, замените `skills/`
+на `~/.claude/skills/`.
+
 ```python
-import sys; sys.path.insert(0, "<путь к скиллу>/scripts")
-from cp_client import call, ChatPlaceError
+import sys; sys.path.insert(0, "skills/telegram-broadcast/scripts")
+from broadcast_client import call, ChatPlaceError
 BOT_ID = "<YOUR_BOT_ID>"
 call("automations_list", {"botId": BOT_ID})
 ```
@@ -64,7 +67,7 @@ call("automations_list", {"botId": BOT_ID})
 без проверок теста и числа получателей. Если он всё же подключён, запрети этот инструмент в настройках агента.
 
 **`botId`.** Нужен большинству вызовов воронок и рассылок. Возьми его из ответа
-инструмента со списком ботов (найди в `cp_client.py tools`) или из кабинета ChatPlace и
+инструмента со списком ботов (найди в `broadcast_client.py tools`) или из кабинета ChatPlace и
 сохрани в своём конфиге проекта. В скриптах скилла id не зашиты – всё передаётся
 аргументами.
 
@@ -138,50 +141,11 @@ call("automations_list", {"botId": BOT_ID})
 
 ## Рецепт: регистрация на событие с телефоном и почтой
 
-```
-[анонс + баннер + кнопка «Записаться»]
-        ↓ тап
-[action: add_tag «записан» + request_phone]          ← ждёт номер
-        ↓ номер
-[сообщение «Телефон есть, теперь почта»]
-        ↓
-[action: add_tag «оставил телефон» + user_response(почта)]  ← ждёт почту
-        ↓ почта
-[action: add_tag «оставил почту»]
-        ↓
-[подтверждение + баннер + кнопка на канал]
-```
+Анонс с кнопкой → телефон → почта → метка «зарегистрирован» → подтверждение. Готовый код целиком (сборка на тестовом
+слове и отдельный блок «открыть людям») – в `references/registration.md`.
 
-```python
-AID  = call("automations_create", {"botId": BOT_ID, "name": "Эфир – запись"})["id"]
-STEP = call("automations_get_detail", {"automationId": AID})["steps"][0]["id"]
-
-def block(kind: str, text: str | None = None, x: int = 0, y: int = 0) -> str:
-    p = {"stepId": STEP, "actionType": kind, "coordinatesX": x, "coordinatesY": y}
-    if text:
-        p["text"] = text
-    return call("automations_messages_create", p)["id"]
-
-ACT1 = block("action", None, 440, 100)
-call("automations_actions_setup", {"messageId": ACT1, "subActions": [
-    {"actionLabel": "add_tag", "tagIds": [TAG_REGISTERED], "fields": {}},
-    {"actionLabel": "request_phone", "fields": {
-        "requestPhoneText": "Оставь телефон – печатать не нужно.",
-        "requestPhoneButtonName": "Оставить телефон"}}]})
-
-b = call("automations_inline_buttons_create", {"messageId": M1, "text": "Записаться"})
-call("automations_buttons_connect", {"buttonId": b["id"], "nextMessageId": ACT1})
-call("automations_messages_connect", {"triggerMessageId": ACT1, "sendMessageId": M2})  # ровно один раз
-call("automations_triggers_set", {"automationId": AID, "triggerTypes": ["messageContains"],
-                                  "startMessages": ["webinar"], "startFrequency": 0})
-call("automations_change_status", {"automationId": AID, "status": "active"})
-```
-
-`M1` – первый блок воронки (анонс), `M2` – блок «Телефон есть, теперь почта», `TAG_*` –
-UUID меток из `tags_list` / `tags_create`.
-
-Метки внутри action-блока безопасны: дошёл до блока – значит предыдущий ответ получен.
-Метку события вешать первым субдействием, метку «оставил телефон» – уже на следующем блоке.
+Метки внутри action-блока безопасны: дошёл до блока – значит предыдущий ответ получен. Метку события вешать первым
+субдействием, метку «оставил телефон» – уже на следующем блоке, «зарегистрирован» – после последнего обязательного шага.
 
 ## Меню бота на `/start`
 
@@ -461,16 +425,18 @@ https://<your-domain>/pay?utm_source=telegram&utm_medium=broadcast&utm_campaign=
 всякой анкеты. Считать по фактам переписки:
 
 ```bash
-python3 scripts/funnel_stage.py --button "Записаться" --phone-prompt "Оставь телефон" --tz 3
-python3 scripts/funnel_stage.py --limit 500 --csv stages.csv
+python3 skills/telegram-broadcast/scripts/funnel_stage.py --announce "Открыта запись" --button "Записаться" --phone-prompt "Оставь телефон" --tz 3
+python3 skills/telegram-broadcast/scripts/funnel_stage.py --announce "Открыта запись" --button "Записаться" --phone-prompt "Оставь телефон" --limit 500 --csv out/stages.csv
 ```
 
 Скрипт только читает: раскладывает чаты бота по шагам (увидел анонс → нажал кнопку →
 дал телефон → дал телефон и почту) и печатает итог. Телефон в переписке выглядит как
 `contact:+…`, почта – обычным сообщением человека.
 
-Скрипт берёт все чаты, которые видит ключ: если в одном пространстве ChatPlace есть и Instagram, и Telegram, в счёт
-попадут оба. Отдаёт ли API все чаты за один запрос при большом `--limit`, не проверено: сверь число в строке `CHATS`.
+API не показывает, из какой воронки чат, поэтому всегда передавай `--announce` – кусок текста анонса без тегов:
+посчитаются только чаты, где бот прислал этот текст, и только сообщения начиная с этого момента (из последних 100
+в чате). Без него в счёт идут все чаты всех воронок и старая переписка, и скрипт об этом предупреждает. CSV с именами
+людей клади в `out/` – эта папка не попадает в git. Отдаёт ли API все чаты за один запрос при большом `--limit`, не проверено: сверь число в строке `CHATS`.
 
 Точечно:
 

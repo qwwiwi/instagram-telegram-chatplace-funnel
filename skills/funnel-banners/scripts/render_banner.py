@@ -11,8 +11,8 @@ Usage:
     python3 render_banner.py out_dir --square [--pill "БЕСПЛАТНЫЙ ГАЙД"] \\
         [--hint "жми «Хочу гайд» ↓"] [--cover cover.jpg] [--png]
 
-``--png`` needs a Chromium/Chrome binary: pass it in the ``CHROME_BIN`` environment variable
-(for example the path printed by ``which chromium``). Without ``--png`` only ``banner.html`` is written,
+``--png`` needs a Chromium/Chrome binary: it is searched in the usual places; if it is elsewhere, pass it
+in the ``CHROME_BIN`` environment variable (for example the path printed by ``which chromium``). Without ``--png`` only ``banner.html`` is written,
 and you can open it in a browser and take a screenshot of that size yourself.
 
 The output files carry no secrets and no upload happens here: ChatPlace takes media from a PUBLIC url,
@@ -38,6 +38,26 @@ SIZE = (1280, 720)
 SQUARE_SIZE = (1080, 1080)
 PLACEHOLDERS = ("BRAND", "PILL", "TITLE_1", "TITLE_2", "SUB", "HINT")
 SQUARE_PLACEHOLDERS = ("PILL", "COVER_NOTE", "HINT")
+
+
+CHROME_NAMES = ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "chrome")
+CHROME_APPS = (Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
+               Path("/Applications/Chromium.app/Contents/MacOS/Chromium"))
+
+
+def find_chrome() -> str:
+    """Return the browser to render with, or an empty string.
+
+    ``CHROME_BIN`` wins and is never silently replaced; without it the usual install places are searched.
+    """
+    configured = os.environ.get("CHROME_BIN", "")
+    if configured:
+        return configured if shutil.which(configured) else ""
+    for name in CHROME_NAMES:
+        found = shutil.which(name)
+        if found:
+            return found
+    return next((str(app) for app in CHROME_APPS if app.is_file()), "")
 
 
 def fill_template(template: str, values: dict[str, str], names: tuple[str, ...] = PLACEHOLDERS) -> str:
@@ -108,18 +128,23 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Ошибка: {exc}", file=sys.stderr)
         return 1
     args.out_dir.mkdir(parents=True, exist_ok=True)
-    if args.cover is not None:
+    if args.cover is None:
+        page = page.replace('url("cover.jpg")', "none")  # a cover left by an earlier render must not show up
+    else:
         if not args.cover.is_file():
             print(f"Ошибка: обложка не найдена: {args.cover}", file=sys.stderr)
             return 1
-        shutil.copyfile(args.cover, args.out_dir / "cover.jpg")
+        target = args.out_dir / "cover.jpg"
+        if args.cover.resolve() != target.resolve():
+            shutil.copyfile(args.cover, target)
     html_path = args.out_dir / "banner.html"
     html_path.write_text(page, encoding="utf-8")
     LOG.info("written %s", html_path)
     if args.png:
-        chrome = os.environ.get("CHROME_BIN", "")
-        if not chrome or shutil.which(chrome) is None:
-            print("Ошибка: задайте CHROME_BIN – путь к Chromium/Chrome", file=sys.stderr)
+        chrome = find_chrome()
+        if not chrome:
+            print("Ошибка: не нашёл Chrome или Chromium. Установите или задайте CHROME_BIN – путь к нему",
+                  file=sys.stderr)
             return 1
         try:
             screenshot(chrome, html_path, args.out_dir / "banner.png", size)
