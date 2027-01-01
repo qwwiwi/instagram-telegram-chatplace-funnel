@@ -76,5 +76,13 @@ class SellingCopyTests(unittest.TestCase):
             self.assertTrue((SKILLS / name / "SKILL.md").is_file(), name)
 
 
+class TariffTests(unittest.TestCase):
+    def test_readme_names_the_plan_for_api_and_sends_to_the_cabinet(self) -> None:
+        readme = (helpers.ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("Active Pro or Premium subscription required", readme)
+        self.assertIn("проверьте в кабинете", readme)
+        self.assertIn("## Место в системе", readme)
+
+
 if __name__ == "__main__":
     unittest.main()

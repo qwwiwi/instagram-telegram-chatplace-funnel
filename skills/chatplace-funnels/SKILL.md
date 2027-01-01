@@ -30,8 +30,9 @@ description: >-
 - В исходных материалах сказано, что Python `urllib` получал 403 от Cloudflare даже с верным ключом, а `curl` проходил.
   Поэтому `cp_client.py` сначала пробует `urllib` с явным `User-Agent`, а на 403 один раз повторяет запрос через `curl`.
   Нужен установленный `curl`. Не проверено на вашей сети – проверьте.
-- Ключ и Bot id: ключ берётся по актуальной инструкции ChatPlace (раздел выдачи ключей и нужный тариф –
-  проверьте в документации ChatPlace). Bot id: `python3 scripts/chatplace.py bots` (вызов `bots_list`).
+- Ключ и Bot id: по нашему опыту API работает только при действующем тарифе Pro или Premium (иначе 403
+  `Active Pro or Premium subscription required`); где выдаётся ключ и не изменились ли условия – проверьте в кабинете
+  ChatPlace. Bot id: `python3 scripts/chatplace.py bots` (вызов `bots_list`).
 - Instagram-бот и Telegram-бот в ChatPlace – разные боты. В исходниках у каждого пространства был свой ключ, и ключ одного
   не видел бота другого. Если у вас так же – второй ключ положите в другую переменную и передайте `--key-env`
   (например `gate.py build ... --key-env CHATPLACE_TG_API_KEY`). Если ключ один – ничего менять не нужно.
@@ -210,7 +211,7 @@ python3 scripts/chatplace.py analytics <id> --from 2026-01-01 --to 2026-01-31   
 
 ## Что не проверено (проверьте в документации ChatPlace)
 
-Тариф и место выдачи API-ключа; формат ответа `quick_setup` для `base` и `checkSubscription` (id воронки, имя в списке);
+Нынешние условия тарифов и место выдачи API-ключа; формат ответа `quick_setup` для `base` и `checkSubscription` (id воронки, имя в списке);
 поведение `commentContains` на регистр; способ подключить Telegram-бота в кабинете (в списке инструментов есть
 `bots_register_telegram` и `bots_update_telegram`, аргументы в исходниках не описаны); задержка и условие напоминания в
 Instagram-воронке; лимиты текста кнопки Instagram. Все описания в этом файле взяты из рабочих заметок авторов и тестовых запусков
