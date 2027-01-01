@@ -40,7 +40,8 @@ curl -sS -X POST "https://mcp.chatplace.io/mcp" \
 | `tags_create/update/delete`, `variables_create/update/delete` | метки и переменные |
 | `comments_create/update/delete/change_status` | правила публичных ответов |
 | `ref_links_create/update/delete/change_status` | реф-ссылки |
-| `mailings_create/update/delete/cancel/copy` | рассылки |
+| `mailings_create/update/delete/cancel/copy` | черновик рассылки: `update` меняет только `name`, `tags`, `withoutTags`; отмена и копия |
+| `mailings_send` | отправка `{mailingId, sentAt?, sentTimezone?}`: без `sentAt` уходит сразу – только по команде владельца |
 | `media_files_upload` | загрузка картинки по публичному URL |
 | `bots_register_telegram`, `bots_update_telegram` | подключение Telegram-бота, смена токена |
 

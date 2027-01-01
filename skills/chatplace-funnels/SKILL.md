@@ -154,9 +154,13 @@ python3 scripts/gate.py build gate.json --bot-id <ID Telegram-бота в ChatPl
   `{typeId: 2, isSave: true, saveToVariable: <uuid>, validationMessage, responseRetryType: 1}`.
   Ожидание живёт **только на отдельном action-блоке**: на блоке-сообщении API его принимает, но рантайм пропускает.
 - Задержка: action `delay` `{type: 1..7, delay: "N"}` (1 секунды, 2 минуты, 3 часы, 4 дни).
-- Рассылки по меткам: `mailings_create`, `mailings_update` (поля `tags`, `withoutTags`, `sentAt` – целым Unix-временем,
-  `sentTimezone`), `mailings_predict_clients`. Перед боевой отправкой пошлите себе тест с редким словом-триггером.
-  Тексты рассылки отправляйте только после явного решения владельца аккаунта.
+- Рассылки по меткам: `mailings_create` → текст и кнопки → `mailings_update` → `mailings_predict_clients` →
+  `mailings_send`.
+  - `mailings_update` принимает только `name`, `tags`, `withoutTags` (и сам `mailingId`) и ничего не отправляет.
+  - `mailings_send {mailingId, sentAt?, sentTimezone?}` отправляет: без `sentAt` – сразу, с `sentAt` (целое
+    Unix-время) – по расписанию. Так API отвечает с декабря 2026.
+  - Перед боевой отправкой пошлите такую же рассылку только на свою метку и посмотрите в Telegram. Рассылку на людей
+    отправляйте только после явного «да» владельца аккаунта: отозвать сообщения нельзя.
 - Полный список инструментов: `references/mcp-tools.md`. Актуальный список: вызов `tools/list`.
 
 ## Аналитика и проверка здоровья
