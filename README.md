@@ -22,7 +22,7 @@ Leadteh, BotHelp, чистый Telegram Bot API), набор можно адап
 - **На что влияет:** на то, сколько зрителей станут подписчиками и заявками.
 - **Чем помогает:** ответ уходит сразу, а путь человека проверен до публикации.
 - **Что до него:** [Монтаж рилсов](https://github.com/qwwiwi/reels-montage-skill).
-- **Что после:** [Рассылки и цепочки в боте](https://github.com/qwwiwi/agentos-skills-public/tree/main/skills/chatplace-telegram-broadcast), [CRM: карта людей](https://github.com/qwwiwi/agentic-crm-telegram).
+- **Что после:** [Рассылки и цепочки в боте](skills/telegram-broadcast/README.md), [CRM: карта людей](https://github.com/qwwiwi/agentic-crm-telegram).
 
 Вся схема и список репозиториев: [карта системы](https://github.com/qwwiwi/content-strategy/blob/main/SYSTEM.md).
 
@@ -53,7 +53,8 @@ flowchart TD
 | `skills/chatplace-funnels` | API ChatPlace: воронки, шаги, кнопки, метки, реф-ссылки; воронка в боте с проверкой подписки; аналитика |
 | `skills/telegram-bot-setup` | бот в @BotFather, подключение к ChatPlace, админ канала, проверка подписки, инвайты с именем и лимитом 99999 |
 | `skills/funnel-banners` | баннеры: бриф, `codex-image`, HTML-шаблоны (в том числе квадрат для директа Instagram), правила текста, загрузка в ChatPlace |
-| `skills/funnel-links` | реф-ссылки, UTM, инвайты, необязательные короткие ссылки |
+| `skills/funnel-links` | реф-ссылки, UTM, инвайты, проверка ссылок перед запуском, необязательные короткие ссылки |
+| `skills/telegram-broadcast` | рассылки в боте по меткам: тест себе, отправка, запись на эфир, напоминания, кто на каком шаге |
 | `skills/codex-image` | картинки через подписку Codex, без платного API |
 
 Остальное: `docs/ADAPTING.md` – адаптация под другие сервисы, `scripts/` – установка и локальные проверки, `tests/` – офлайн-тесты.

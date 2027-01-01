@@ -16,7 +16,8 @@ sys.path.insert(0, str(ROOT / "skills" / "funnel-banners" / "scripts"))
 
 import render_banner  # noqa: E402
 
-SKILLS = ("instagram-codewords", "chatplace-funnels", "telegram-bot-setup", "funnel-banners", "funnel-links", "codex-image")
+SKILLS = ("instagram-codewords", "chatplace-funnels", "telegram-bot-setup", "funnel-banners", "funnel-links", "codex-image",
+          "telegram-broadcast")
 
 
 class RenderBannerTests(unittest.TestCase):
