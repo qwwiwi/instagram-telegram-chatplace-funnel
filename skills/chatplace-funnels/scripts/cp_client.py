@@ -335,35 +335,41 @@ def cli(*args: str, key_env: str = KEY_ENV) -> str:
     return shlex.join(["python3", str(Path(__file__).resolve().parent / "chatplace.py"), *key, *args])
 
 
-def _status_fields(client: Client, automation_id: str) -> dict[str, str]:
-    """The status fields of ``automations_get_detail``; empty when the call fails."""
-    try:
-        detail = client.call_retry("automations_get_detail", {"automationId": automation_id})
-    except ChatPlaceError:
-        return {}
-    if not isinstance(detail, dict):
-        return {}
-    return {key: str(detail[key]) for key in ("status", "statusName") if key in detail}
+class StatusNotConfirmed(ChatPlaceError):
+    """ChatPlace did not show the wanted status; ``status`` is what it showed: paused, active or empty."""
+
+    def __init__(self, message: str, status: str) -> None:
+        super().__init__(message)
+        self.status = status
 
 
-def _known_status(fields: dict[str, str]) -> str:
-    seen = {value.casefold() for value in fields.values()}
-    return next((status for status in ("paused", "active") if status in seen), "")
+def set_status_confirmed(client: Client, automation_id: str, status: str, key_env: str = KEY_ENV) -> None:
+    """Change the status of an automation (``paused`` or ``active``) and read it back.
 
-
-def status_of(client: Client, automation_id: str) -> str:
-    """Status of an automation: ``paused``, ``active`` or an empty string when ChatPlace does not say."""
-    return _known_status(_status_fields(client, automation_id))
-
-
-def pause_confirmed(client: Client, automation_id: str) -> None:
-    """Pause an automation and read the status back.
+    Only the read counts: a refusal may come as plain text or ``{"success": false}`` without ``isError``,
+    and the answer of a call that worked may be lost.
 
     Raises:
-        ChatPlaceError: If the call fails or ChatPlace does not show the automation as paused.
+        StatusNotConfirmed: If ChatPlace shows another status, none, or two fields that disagree.
     """
-    client.call_retry("automations_change_status", {"automationId": automation_id, "status": "paused"})
-    fields = _status_fields(client, automation_id)
-    if _known_status(fields) != "paused":
-        raise ChatPlaceError(f"пауза воронки {automation_id} не подтверждена, ChatPlace показал: "
-                             f"{fields or 'статуса нет'} (посмотреть: {cli('detail', automation_id)})")
+    failure = ""
+    try:
+        client.call_retry("automations_change_status", {"automationId": automation_id, "status": status})
+    except ChatPlaceError as exc:
+        failure = f"{exc}. "
+    fields: dict[str, str] = {}
+    try:
+        detail = client.call_retry("automations_get_detail", {"automationId": automation_id})
+        if isinstance(detail, dict):
+            fields = {key: str(detail[key]) for key in ("status", "statusName") if detail.get(key)}
+    except ChatPlaceError as exc:
+        LOG.warning("status of %s was not read: %s", automation_id, exc)
+    seen = {value.casefold() for value in fields.values()}
+    shown = seen.pop() if len(seen) == 1 else ""
+    if shown not in ("paused", "active"):
+        shown = ""
+    if shown != status:
+        raise StatusNotConfirmed(
+            f"{failure}статус {status} воронки {automation_id} не подтверждён, ChatPlace показал: "
+            f"{fields or 'статуса нет'}. Выключить: {cli('status', automation_id, 'paused', key_env=key_env)} "
+            f"(посмотреть: {cli('detail', automation_id, key_env=key_env)})", shown)

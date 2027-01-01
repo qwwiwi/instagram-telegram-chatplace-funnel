@@ -13,7 +13,7 @@ Steps performed by ``create``:
     5. put the spellings one by one via ``automations_triggers_set`` (cumulative; several Cyrillic spellings
        at once failed with «keyword is already used» in the source material);
     6. rename the automation from the test word to the real one;
-    7. switch it on only if ``--activate`` is passed.
+    7. switch it on only if ``--activate`` is passed, and read the status back.
 
 Usage:
     python3 codeword.py check  funnel.json
@@ -38,7 +38,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from cp_client import (ChatPlaceError, Client, automation_names, clean_p_wrappers, cli, iter_messages,  # noqa: E402
-                       new_automation_id, pause_confirmed)
+                       new_automation_id, set_status_confirmed)
 
 LOG = logging.getLogger("codeword")
 
@@ -229,6 +229,7 @@ def plan(cfg: CodewordConfig, bot_id: str, comment_rule: bool = False,
         calls.append(("comments_update", comment_update_args(cfg, bot_id, "<RULE_ID>")))
     if activate:
         calls.append(("automations_change_status", {"automationId": placeholder, "status": "active"}))
+        calls.append(("automations_get_detail", {"automationId": placeholder, "note": "confirm the activation"}))
         if comment_rule:
             calls.append(("comments_change_status", {"commentId": "<RULE_ID>", "status": "active"}))
     return calls
@@ -311,18 +312,19 @@ def create(client: Client, cfg: CodewordConfig, bot_id: str, comment_rule: bool 
     before = automation_names(client, bot_id)
     word = test_word(cfg)
     setup_args = quick_setup_args(cfg, bot_id, word, auto_answers=not comment_rule)
-    aid = ""
     try:
         response = client.call_retry("automations_quick_setup", setup_args, tries=1)
         if isinstance(response, dict) and response.get("success") is False:
             raise ChatPlaceError(f"quick_setup отклонён: {response}")
         aid = new_automation_id(client, bot_id, response, before, word)
-        # The template is born active: pause it, and see the pause, before the first edit.
-        pause_confirmed(client, aid)
     except ChatPlaceError as exc:
-        off = (f"Выключить: {cli('status', aid, 'paused')}" if aid
-               else "Проверьте список (chatplace.py automations) и поставьте её на паузу")
-        raise ChatPlaceError(f"{exc}. Воронка на тестовом слове «{word}» могла остаться ВКЛЮЧЁННОЙ. {off}") from exc
+        raise ChatPlaceError(f"{exc}. Воронка на тестовом слове «{word}» могла остаться ВКЛЮЧЁННОЙ. "
+                             "Проверьте список (chatplace.py automations) и поставьте её на паузу") from exc
+    try:
+        # The template is born active: pause it, and see the pause, before the first edit.
+        set_status_confirmed(client, aid, "paused")
+    except ChatPlaceError as exc:
+        raise ChatPlaceError(f"{exc}. Воронка на тестовом слове «{word}» могла остаться ВКЛЮЧЁННОЙ") from exc
     LOG.info("automation %s created and paused", aid)
     rule_id = ""
     try:
@@ -337,7 +339,7 @@ def create(client: Client, cfg: CodewordConfig, bot_id: str, comment_rule: bool 
         raise ChatPlaceError(f"{exc}\nВоронка {aid} стоит на паузе и собрана не до конца") from exc
     if activate:
         try:
-            client.call_retry("automations_change_status", {"automationId": aid, "status": "active"})
+            set_status_confirmed(client, aid, "active")
             if rule_id:
                 client.call_retry("comments_change_status", {"commentId": rule_id, "status": "active"})
         except ChatPlaceError as exc:

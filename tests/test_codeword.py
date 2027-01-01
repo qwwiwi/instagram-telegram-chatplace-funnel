@@ -90,6 +90,7 @@ class Api:
         self.funnels = [{"id": f"old-{i}", "name": n} for i, n in enumerate(old)]
         self.born = [{"id": f"auto-{i + 1}", "name": n} for i, n in enumerate(born)]
         self.answer_id = answer_id
+        self.status = "active"
 
     def __call__(self, tool: str, args: dict) -> object:
         if tool == "automations_quick_setup":
@@ -100,8 +101,10 @@ class Api:
             return {"success": True, **({"automationId": self.answer_id} if self.answer_id else {})}
         if tool == "automations_list":
             return list(self.funnels)
+        if tool == "automations_change_status":
+            self.status = args["status"]
         if tool == "automations_get_detail":
-            return {"status": "paused", "steps": [{"messages": [{"id": "m1", "text": "<p>Привет</p>"}]}]}
+            return {"status": self.status, "steps": [{"messages": [{"id": "m1", "text": "<p>Привет</p>"}]}]}
         return {"ok": True}
 
 
@@ -123,8 +126,9 @@ class CreateFlowTests(unittest.TestCase):
     def test_activate_flag_sets_active_at_the_end(self) -> None:
         client, transport = make_client(Api())
         codeword.create(client, good_config(), "BOT", activate=True)
-        self.assertEqual(transport.calls[-1],
-                         ("automations_change_status", {"automationId": "auto-1", "status": "active"}))
+        self.assertEqual(transport.calls[-2:], [
+            ("automations_change_status", {"automationId": "auto-1", "status": "active"}),
+            ("automations_get_detail", {"automationId": "auto-1"})])
 
     def test_invalid_config_makes_no_calls(self) -> None:
         client, transport = make_client(Api())
@@ -163,7 +167,7 @@ class PauseFailureTests(unittest.TestCase):
 
         def answer(tool: str, args: dict) -> object:
             if tool == "automations_change_status":
-                return {"type": "error"}
+                return {"type": "error"}  # refused: the funnel stays as quick_setup made it, switched on
             return api(tool, args)
 
         client, _ = make_client(answer)

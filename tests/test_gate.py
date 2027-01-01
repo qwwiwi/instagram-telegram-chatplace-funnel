@@ -32,7 +32,8 @@ def chain(override: helpers.Handler) -> helpers.Handler:
     api = Api()
 
     def answer(tool: str, args: dict) -> object:
-        if tool in ("automations_quick_setup", "automations_list", "chats_list", "chats_messages"):
+        if tool in ("automations_quick_setup", "automations_list", "automations_change_status",
+                    "chats_list", "chats_messages"):
             return api(tool, args)
         return override(tool, args)
 
@@ -45,6 +46,7 @@ class Api:
     def __init__(self, old: tuple[str, ...] = ()) -> None:
         self.funnels = [{"id": i, "name": "Проверка подписки «ГАЙД»"} for i in old]
         self.client_words: list[str] = []
+        self.status = "Active"
 
     def __call__(self, tool: str, args: dict) -> object:
         if tool == "automations_quick_setup":
@@ -56,6 +58,10 @@ class Api:
             return [{"id": "me"}]
         if tool == "chats_messages":
             return [{"side": "client", "message": word} for word in self.client_words]
+        if tool == "automations_change_status":
+            self.status = args["status"].capitalize()
+        if tool == "automations_get_detail":
+            return {"status": self.status, **DETAIL}
         return handler(tool, args)
 
 

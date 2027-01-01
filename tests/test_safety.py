@@ -202,6 +202,50 @@ class MayBeOnTests(Case):
             cp_client.default_transport("https://x", {}, b"{}", 5)
 
 
+class StatusTests(Case):
+    """A status is what ChatPlace reads back, never what the change call answered."""
+
+    REFUSALS = ("Отказано", {"success": False})
+
+    def test_refused_pause_is_not_success(self) -> None:
+        for refusal in self.REFUSALS:
+            self.setUp()
+            self.api.fail[("automations_change_status", "paused")] = refusal
+            message = self.failure(lambda: gate.build(self.client, self.gate, "BOT"))
+            self.assertIn("status auto-1 paused", message)
+            self.assertNotIn("automations_messages_update", self.transport.tools())
+
+    def test_refused_activation_of_codeword_is_not_success(self) -> None:
+        for refusal in self.REFUSALS:
+            self.setUp()
+            self.api.fail[("automations_change_status", "active")] = refusal
+            self.assertIn("status auto-1 paused", self.failure(lambda: self.create(activate=True)))
+
+    def test_refused_activation_of_gate_makes_no_ref_link(self) -> None:
+        for refusal in self.REFUSALS:
+            self.setUp()
+            state = gate.build(self.client, self.gate, "BOT")
+            self.api.fail[("automations_change_status", "active")] = refusal
+            self.failure(lambda: gate.activate(self.client, self.gate, state))
+            self.assertFalse(state.activated)
+            self.assertNotIn("ref_links_create", self.transport.tools())
+
+    def test_disagreeing_status_fields_are_unknown(self) -> None:
+        state = gate.build(self.client, self.gate, "BOT")
+
+        def answer(tool: str, args: dict) -> object:
+            result = self.api(tool, args)
+            if tool == "automations_get_detail" and self.api.status == "Active":
+                return {**result, "statusName": "Paused"}
+            return result
+
+        self.client, transport = make_client(answer)
+        message = self.failure(lambda: gate.activate(self.client, self.gate, state))
+        self.assertIn("status auto-1 paused", message)
+        self.assertTrue(state.activated)
+        self.assertNotIn("ref_links_create", transport.tools())
+
+
 class ActivateTests(Case):
     """B6."""
 
@@ -218,7 +262,7 @@ class ActivateTests(Case):
         self.activate()
         ours = [t for t in self.transport.tools()[self.built:] if t.startswith("automations_")]
         self.assertEqual(ours, ["automations_change_status", "automations_get_detail", "automations_triggers_set",
-                                "automations_change_status"])
+                                "automations_change_status", "automations_get_detail"])
 
     def test_failed_ref_link_prints_a_working_switch_off_command(self) -> None:
         self.api.fail[("ref_links_create", "")] = REJECTED
