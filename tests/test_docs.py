@@ -68,8 +68,8 @@ class SellingCopyTests(unittest.TestCase):
 
     def test_no_internal_data_and_no_outside_skills(self) -> None:
         text = (SKILLS / "selling-copy" / "SKILL.md").read_text(encoding="utf-8")
-        for pattern in (r"принц", r"\d\s?₽", r"@\w+bot\b", r"~/|\.\./", r"\bmsgs?\s?\d", r"\b\d{1,2}\.\d{2}\b",
-                        r"\byt-titles\b", r"COPY\.md", r"TONE_OF_VOICE", r"skills\.sh"):
+        # Generic shapes only: listing internal names here would publish them.
+        for pattern in (r"\d\s?₽", r"@\w+bot\b", r"~/|\.\./", r"\bmsgs?\s?\d", r"\b\d{1,2}\.\d{2}\b"):
             self.assertIsNone(re.search(pattern, text, re.IGNORECASE), pattern)
         self.assertIn("владелец", text.lower())
         for name in re.findall(r"скилл[а-я]* `([a-z][a-z-]+)`", text):
