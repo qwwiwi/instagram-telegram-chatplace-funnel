@@ -33,7 +33,7 @@ curl -sS -X POST "https://mcp.chatplace.io/mcp" \
 | `automations_steps_*` | шаги |
 | `automations_messages_create/update/delete/connect` | блоки и автопереходы |
 | `automations_messages_attach_media`, `_detach_media`, `_set_form_type` | картинки; тип формы (после создания не меняется) |
-| `automations_inline_buttons_create/setup/update/delete` | кнопки; `setup` задаёт `subtype: "url"` и `trackClicks` |
+| `automations_inline_buttons_create/setup/update/delete` | кнопки; `setup`: ссылке – `subtype: "url"` и `trackClicks`, многоразовой – `subtype: "normal"` и `multipleClick: true` |
 | `automations_buttons_connect` | переход по нажатию кнопки |
 | `automations_actions_setup/delete` | метки, задержка, телефон, почта, запуск другой воронки |
 | `automations_condition_buttons_create`, `automations_conditions_setup/delete` | условия |
