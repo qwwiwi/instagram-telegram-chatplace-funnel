@@ -246,6 +246,34 @@ class StatusTests(Case):
         self.assertNotIn("ref_links_create", transport.tools())
 
 
+class CommentRulePauseTests(Case):
+    """The rule answers people on its own: no real words unless its pause went through."""
+
+    def refused(self) -> None:
+        message = self.failure(lambda: self.create(comment_rule=True))
+        self.assertIn("comment-status rule-1 paused", message)
+        self.assertNotIn("comments_update", self.transport.tools())
+
+    def test_refusal_in_the_answer(self) -> None:
+        for refusal in ("Отказано", {"success": False}):
+            self.setUp()
+            self.api.fail[("comments_change_status", "paused")] = refusal
+            self.refused()
+
+    def test_status_read_back_is_not_paused(self) -> None:
+        active = {"id": "rule-1", "status": "Active"}
+        split = {"id": "rule-1", "status": "Paused", "statusName": "Active"}
+        for listing in ([active], {"items": [active]}, [split]):
+            self.setUp()
+            self.api.fail[("comments_list", "")] = listing
+            self.refused()
+
+    def test_paused_rule_gets_the_words(self) -> None:
+        self.api.fail[("comments_list", "")] = [{"id": "x", "status": "Active"}, {"id": "rule-1", "status": "Paused"}]
+        self.create(comment_rule=True)
+        self.assertIn("comments_update", self.transport.tools())
+
+
 class ActivateTests(Case):
     """B6."""
 

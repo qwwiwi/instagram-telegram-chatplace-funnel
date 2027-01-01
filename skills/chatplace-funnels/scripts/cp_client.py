@@ -343,6 +343,19 @@ class StatusNotConfirmed(ChatPlaceError):
         self.status = status
 
 
+def read_status(item: Any) -> tuple[str, dict[str, str]]:
+    """What a ChatPlace object says about its status.
+
+    Returns:
+        ``paused``, ``active`` or an empty string when unknown (no field, or the two disagree), and the fields.
+    """
+    fields = ({key: str(item[key]) for key in ("status", "statusName") if item.get(key)}
+              if isinstance(item, dict) else {})
+    seen = {value.casefold() for value in fields.values()}
+    shown = seen.pop() if len(seen) == 1 else ""
+    return (shown if shown in ("paused", "active") else ""), fields
+
+
 def set_status_confirmed(client: Client, automation_id: str, status: str, key_env: str = KEY_ENV) -> None:
     """Change the status of an automation (``paused`` or ``active``) and read it back.
 
@@ -357,17 +370,12 @@ def set_status_confirmed(client: Client, automation_id: str, status: str, key_en
         client.call_retry("automations_change_status", {"automationId": automation_id, "status": status})
     except ChatPlaceError as exc:
         failure = f"{exc}. "
-    fields: dict[str, str] = {}
+    detail: Any = None
     try:
         detail = client.call_retry("automations_get_detail", {"automationId": automation_id})
-        if isinstance(detail, dict):
-            fields = {key: str(detail[key]) for key in ("status", "statusName") if detail.get(key)}
     except ChatPlaceError as exc:
         LOG.warning("status of %s was not read: %s", automation_id, exc)
-    seen = {value.casefold() for value in fields.values()}
-    shown = seen.pop() if len(seen) == 1 else ""
-    if shown not in ("paused", "active"):
-        shown = ""
+    shown, fields = read_status(detail)
     if shown != status:
         raise StatusNotConfirmed(
             f"{failure}статус {status} воронки {automation_id} не подтверждён, ChatPlace показал: "

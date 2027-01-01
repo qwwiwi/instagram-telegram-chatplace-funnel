@@ -191,9 +191,10 @@ class CommentRuleTests(unittest.TestCase):
         self.assertNotIn("ГАЙД", born["startMessages"])
         self.assertEqual(born["type"], "contains")  # the funnel listens to commentContains
         ours = [(t, a) for t, a in transport.calls if t.startswith("comments_")]
-        self.assertEqual([t for t, _ in ours], ["comments_create", "comments_change_status", "comments_update"])
+        self.assertEqual([t for t, _ in ours],
+                         ["comments_create", "comments_change_status", "comments_list", "comments_update"])
         self.assertEqual(ours[1][1], {"commentId": "rule-1", "status": "paused"})
-        self.assertEqual(ours[2][1]["startMessages"], ["ГАЙД", "Гайд", "гайд"])
+        self.assertEqual(ours[3][1]["startMessages"], ["ГАЙД", "Гайд", "гайд"])
 
     def test_rule_replaces_the_hidden_auto_answers(self) -> None:
         # both at once would answer one comment twice

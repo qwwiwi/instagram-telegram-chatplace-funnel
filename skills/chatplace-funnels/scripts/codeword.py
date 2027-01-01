@@ -38,7 +38,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from cp_client import (ChatPlaceError, Client, automation_names, clean_p_wrappers, cli, iter_messages,  # noqa: E402
-                       new_automation_id, set_status_confirmed)
+                       new_automation_id, read_status, set_status_confirmed)
 
 LOG = logging.getLogger("codeword")
 
@@ -226,6 +226,7 @@ def plan(cfg: CodewordConfig, bot_id: str, comment_rule: bool = False,
     if comment_rule:
         calls.append(("comments_create", comment_rule_args(cfg, bot_id, ["<ТЕСТОВОЕ_СЛОВО>"])))
         calls.append(("comments_change_status", {"commentId": "<RULE_ID>", "status": "paused"}))
+        calls.append(("comments_list", {"botId": bot_id, "note": "confirm the pause if a status is shown"}))
         calls.append(("comments_update", comment_update_args(cfg, bot_id, "<RULE_ID>")))
     if activate:
         calls.append(("automations_change_status", {"automationId": placeholder, "status": "active"}))
@@ -233,6 +234,25 @@ def plan(cfg: CodewordConfig, bot_id: str, comment_rule: bool = False,
         if comment_rule:
             calls.append(("comments_change_status", {"commentId": "<RULE_ID>", "status": "active"}))
     return calls
+
+
+def pause_rule(client: Client, bot_id: str, rule_id: str) -> None:
+    """Pause a comment rule; read the status back where ``comments_list`` shows one.
+
+    Raises:
+        ChatPlaceError: If the answer is a refusal (plain text, ``success: false``) or the listing shows a
+            status other than paused.
+    """
+    answer = client.call_retry("comments_change_status", {"commentId": rule_id, "status": "paused"})
+    if not isinstance(answer, dict) or answer.get("success") is False or answer.get("error"):
+        raise ChatPlaceError(f"пауза правила отклонена: {str(answer)[:200]}")
+    listing = client.call_retry("comments_list", {"botId": bot_id})
+    items = listing.get("items") if isinstance(listing, dict) else listing
+    for item in items if isinstance(items, list) else []:
+        if isinstance(item, dict) and str(item.get("id")) == rule_id:
+            shown, fields = read_status(item)
+            if fields and shown != "paused":
+                raise ChatPlaceError(f"пауза правила не подтверждена, ChatPlace показал: {fields}")
 
 
 def create_comment_rule(client: Client, cfg: CodewordConfig, bot_id: str) -> str:
@@ -252,7 +272,7 @@ def create_comment_rule(client: Client, cfg: CodewordConfig, bot_id: str) -> str
         rule_id = str(created.get("id") or "") if isinstance(created, dict) else ""
         if not rule_id:
             raise ChatPlaceError("comments_create ответил без id")
-        client.call_retry("comments_change_status", {"commentId": rule_id, "status": "paused"})
+        pause_rule(client, bot_id, rule_id)
         client.call_retry("comments_update", comment_update_args(cfg, bot_id, rule_id))
     except ChatPlaceError as exc:
         off = (f"Выключить: {cli('comment-status', rule_id, 'paused')}" if rule_id
