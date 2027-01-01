@@ -356,7 +356,8 @@ def read_status(item: Any) -> tuple[str, dict[str, str]]:
     """
     fields = ({key: str(item[key]) for key in ("status", "statusName") if item.get(key)}
               if isinstance(item, dict) else {})
-    seen = {value.casefold() for value in fields.values()}
+    # comments_list gives a numeric code next to the word: {"status": 2, "statusName": "Paused"}
+    seen = {value.casefold() for value in fields.values() if not value.isdigit()}
     shown = seen.pop() if len(seen) == 1 else ""
     return (shown if shown in ("paused", "active") else ""), fields
 

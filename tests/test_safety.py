@@ -257,6 +257,9 @@ class StatusTests(Case):
             self.assertFalse(state.activated)
             self.assertNotIn("ref_links_create", self.transport.tools())
 
+    def test_a_numeric_code_next_to_the_word_is_not_a_disagreement(self) -> None:
+        self.assertEqual(cp_client.read_status({"status": 2, "statusName": "Paused"})[0], "paused")
+
     def test_disagreeing_status_fields_are_unknown(self) -> None:
         state = gate.build(self.client, self.gate, "BOT")
 
