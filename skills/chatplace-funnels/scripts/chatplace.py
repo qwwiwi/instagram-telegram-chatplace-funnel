@@ -5,6 +5,7 @@ Everything goes through ``cp_client.Client`` (key from ``CHATPLACE_API_KEY`` onl
 
 Usage examples:
     python3 chatplace.py bots
+    python3 chatplace.py channels --bot-id <TELEGRAM_BOT_ID>
     python3 chatplace.py automations --bot-id <ID>
     python3 chatplace.py detail <AUTOMATION_ID>
     python3 chatplace.py backup <AUTOMATION_ID> backups/word.json
@@ -94,6 +95,8 @@ def build_parser() -> argparse.ArgumentParser:
     for name in ("automations", "comments", "health"):
         p = sub.add_parser(name)
         p.add_argument("--bot-id", default=default_bot)
+    ch = sub.add_parser("channels", help="channels the Telegram bot sees: the chatId for the subscription check")
+    ch.add_argument("--bot-id", default=os.environ.get("CHATPLACE_TG_BOT_ID", ""))
     sub.add_parser("detail").add_argument("automation_id")
     bk = sub.add_parser("backup", help="save automations_get_detail to a file BEFORE editing")
     bk.add_argument("automation_id")
@@ -138,6 +141,10 @@ def run(args: argparse.Namespace, client: Client) -> Any:
         return client.call_retry("automations_list", {"botId": args.bot_id})
     if cmd == "comments":
         return client.call_retry("comments_list", {"botId": args.bot_id})
+    if cmd == "channels":
+        if not args.bot_id:
+            raise ChatPlaceError("нужен --bot-id или CHATPLACE_TG_BOT_ID (id Telegram-бота из команды bots)")
+        return client.call_retry("automations_triggers_list_telegram_channels", {"botId": args.bot_id})
     if cmd == "detail":
         return client.call_retry("automations_get_detail", {"automationId": args.automation_id})
     if cmd == "backup":

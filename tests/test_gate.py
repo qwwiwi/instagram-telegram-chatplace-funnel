@@ -155,6 +155,22 @@ class BuildTests(unittest.TestCase):
         client, _ = make_client(answer)
         self.assertEqual(gate.build(client, gate.load_config(EXAMPLE, env={}), "TG-BOT").automation_id, "g1")
 
+    def test_activate_does_not_read_chats_silent_since_the_build(self) -> None:
+        # a scan of 200 old chats took minutes when the test word had not been written yet
+        api = Api()
+
+        def answer(tool: str, args: dict) -> object:
+            if tool == "chats_list":
+                return [{"id": "old", "lastMessageAt": 1}, {"id": "new", "lastMessageAt": 4_000_000_000}]
+            return api(tool, args)
+
+        cfg = gate.load_config(EXAMPLE, env={})
+        client, transport = make_client(answer)
+        state = gate.build(client, cfg, "TG-BOT")
+        with self.assertRaises(ChatPlaceError):
+            gate.activate(client, cfg, state)
+        self.assertEqual([a["chatId"] for a in transport.args_of("chats_messages")], ["new"])
+
     def test_build_leaves_the_funnel_paused_and_unreachable(self) -> None:
         cfg = gate.load_config(EXAMPLE, env={})
         client, transport = make_client(Api())

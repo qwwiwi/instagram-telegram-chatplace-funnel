@@ -130,7 +130,8 @@ instagram-codewords и chatplace-funnels». Агент сам откроет н�
 ### Шаг 2. Канал и права
 
 1. Сделайте бота администратором канала с правом «Добавление подписчиков».
-2. Id канала (`-100XXXXXXXXXX`) – в `.env` как `TELEGRAM_CHANNEL_ID` (подсказка, где его взять, – в `telegram-bot-setup`).
+2. Id канала (`-100XXXXXXXXXX`) – в `.env` как `TELEGRAM_CHANNEL_ID`. Его покажет
+   `python3 skills/chatplace-funnels/scripts/chatplace.py channels --bot-id <ID Telegram-бота>`.
 3. `python3 skills/telegram-bot-setup/scripts/tg_api.py check-admin` – должно быть `OK`.
 
 ### Шаг 3. Пригласительная ссылка слова

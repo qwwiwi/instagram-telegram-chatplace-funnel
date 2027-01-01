@@ -18,6 +18,9 @@ description: >-
 Секреты – только в переменных окружения (образец в `.env.example`): `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHANNEL_ID`.
 Токен нельзя присылать в чаты, коммитить и печатать в логи. Скрипт `scripts/tg_api.py` маскирует токен в ошибках.
 
+Команды ниже – из корня репозитория. Если скиллы установлены в `~/.claude/skills` и репозитория под рукой нет,
+замените `skills/` на `~/.claude/skills/`, а файлы `examples/` берите из папки скилла.
+
 ## 1. Создать бота в @BotFather
 
 1. Откройте в Telegram @BotFather, команда `/newbot`.
@@ -52,8 +55,9 @@ description: >-
 1. Создайте канал (или возьмите свой). Если контент закрытый – делайте его приватным: вход только по инвайт-ссылке.
 2. Канал -> Управление каналом -> Администраторы -> добавьте бота. Достаточно права «Добавление подписчиков»
    (`can_invite_users`). Без прав администратора проверка подписки не работает **ни у кого**: бот не видит участников.
-3. Узнайте id канала (`-100XXXXXXXXXX`): список каналов, которые видит ChatPlace, возвращает инструмент
-   `automations_triggers_list_telegram_channels`. Id положите в `TELEGRAM_CHANNEL_ID`.
+3. Узнайте id канала (`-100XXXXXXXXXX`):
+   `python3 skills/chatplace-funnels/scripts/chatplace.py channels --bot-id <ID Telegram-бота в ChatPlace>` – это
+   каналы, которые видит ChatPlace (`chatId`). Id положите в `TELEGRAM_CHANNEL_ID`.
    (Через `getUpdates` брать id не стоит: пока у бота настроен вебхук ChatPlace, `getUpdates` недоступен.)
 4. Проверка: `python3 skills/telegram-bot-setup/scripts/tg_api.py check-admin` – скажет, администратор ли бот и есть ли право приглашать.
 

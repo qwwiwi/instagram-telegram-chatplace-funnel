@@ -42,6 +42,7 @@ import os
 import re
 import secrets
 import sys
+import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -57,6 +58,7 @@ CHANNEL_ID = re.compile(r"^-100\d{6,}$")
 # Next to the skill, not in the current folder: a rebuild must see that the funnel is already on.
 STATE_DIR = Path(__file__).resolve().parent.parent / "out"
 SUBSCRIBE_LABEL = "Подписаться на канал"
+CLOCK_SKEW = 600  # seconds the local clock may run ahead of ChatPlace
 
 
 @dataclass
@@ -87,6 +89,7 @@ class GateState:
     test_word: str
     source_tags: dict[str, str]
     activated: bool = False
+    built_at: int = 0  # unix time of build: the test word cannot be in a chat silent since before it
 
 
 def load_config(path: Path, env: dict[str, str] | None = None) -> GateConfig:
@@ -235,6 +238,7 @@ def build(client: Client, cfg: GateConfig, bot_id: str) -> GateState:
     problems = validate(cfg)
     if problems:
         raise ChatPlaceError("конфиг не прошёл проверку: " + "; ".join(problems))
+    built_at = int(time.time()) - CLOCK_SKEW
     source_tags = _source_tags(client, cfg)
     test_word = "test" + re.sub(r"[^a-z0-9]", "", cfg.slug) + secrets.token_hex(4)
     before = automation_names(client, bot_id)
@@ -283,12 +287,15 @@ def build(client: Client, cfg: GateConfig, bot_id: str) -> GateState:
     if cfg.after_media:
         client.call_retry("automations_messages_attach_media", {"messageId": yes, "mediaFileId": cfg.after_media})
 
-    return GateState(aid, cfg.word, test_word, source_tags)
+    return GateState(aid, cfg.word, test_word, source_tags, built_at=built_at)
 
 
-def _word_was_sent(client: Client, word: str) -> bool:
-    """True if somebody wrote this word to the bot (the owner's test)."""
+def _word_was_sent(client: Client, word: str, since: int) -> bool:
+    """True if somebody wrote this word to the bot (the owner's test) after ``since``."""
     for chat in _items(client.call_retry("chats_list", {"limit": 200})):
+        last = chat.get("lastMessageAt")
+        if isinstance(last, int) and last < since:
+            continue  # reading a chat takes seconds; 200 of them took minutes
         try:
             msgs = _items(client.call_retry("chats_messages", {"chatId": chat["id"], "limit": 100}))
         except (ChatPlaceError, KeyError):
@@ -314,7 +321,7 @@ def activate(client: Client, cfg: GateConfig, state: GateState) -> None:
         raise ChatPlaceError("конфиг не прошёл проверку: " + "; ".join(problems))
     if any(utm not in state.source_tags for _, utm in cfg.ref_sources):
         raise ChatPlaceError("источник в ref_sources изменился после build: верните прежний или соберите заново")
-    if not _word_was_sent(client, state.test_word):
+    if not _word_was_sent(client, state.test_word, state.built_at):
         raise ChatPlaceError(f"теста не было: включите воронку (chatplace.py status {state.automation_id} active), "
                              f"напишите боту «{state.test_word}», пройдите её до выдачи и повторите")
     client.call_retry("automations_triggers_set", {

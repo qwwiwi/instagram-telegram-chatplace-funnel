@@ -7,6 +7,11 @@
 secrets/
 invites.json
 
+# your funnel configs: they hold invite links and your texts
+/gate.json
+/funnel.json
+/chain.json
+
 # python
 .venv/
 venv/

@@ -75,6 +75,11 @@ class ChatplaceCliTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(transport.calls, [("comments_change_status", {"commentId": "R1", "status": "paused"})])
 
+    def test_channels_lists_what_the_telegram_bot_sees(self) -> None:
+        code, _, transport = self.run_cli(lambda t, a: [{"chatId": -1001234567890}], "channels", "--bot-id", "TG")
+        self.assertEqual(code, 0)
+        self.assertEqual(transport.calls, [("automations_triggers_list_telegram_channels", {"botId": "TG"})])
+
     def test_media_upload_args(self) -> None:
         _, _, transport = self.run_cli(lambda t, a: {"id": "m"}, "media-upload", "https://example.com/a.jpg",
                                        "--platform", "telegram")
