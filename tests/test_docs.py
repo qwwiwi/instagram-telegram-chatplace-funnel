@@ -34,5 +34,20 @@ class MailingApiTests(unittest.TestCase):
         self.assertIn("mailings_send", text)
 
 
+class BannerRuleTests(unittest.TestCase):
+    def test_instagram_direct_picture_is_square_in_both_skills(self) -> None:
+        for name in ("instagram-codewords", "funnel-banners"):
+            text = (SKILLS / name / "SKILL.md").read_text(encoding="utf-8")
+            self.assertIn("1080x1080", text, name)
+            self.assertIn("16:9 обрезается", text, name)
+
+    def test_no_reference_to_a_banner_skill_that_does_not_exist(self) -> None:
+        for path in (helpers.ROOT / "README.md", SKILLS / "funnel-banners" / "SKILL.md"):
+            text = path.read_text(encoding="utf-8")
+            self.assertNotIn("instagram-superpowers", text, path.name)
+            self.assertNotIn("скилл баннеров", text.lower(), path.name)
+            self.assertNotIn("скилл генерации баннеров", text, path.name)
+
+
 if __name__ == "__main__":
     unittest.main()

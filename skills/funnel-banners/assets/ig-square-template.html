@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<!-- Instagram DM picture 1080x1080: a 16:9 cover (1080x608) between two dark bands, because the DM
+     crops a wide picture to a square. The double-brace fields are filled by scripts/render_banner.py. -->
+<style>
+html, body { margin: 0; width: 1080px; height: 1080px; overflow: hidden; background: #0A0A0A;
+  font-family: "Inter Tight", "Helvetica Neue", Arial, sans-serif; color: #FBFBF8; }
+.band { position: absolute; left: 0; right: 0; height: 236px; display: flex; align-items: center; justify-content: center;
+  padding: 0 48px; box-sizing: border-box; text-align: center; }
+.top { top: 0; }
+.bottom { bottom: 0; font-weight: 800; font-size: 48px; }
+.pill { font-weight: 900; font-size: 54px; color: #0A0A0A; background: #D4FF00; padding: 14px 36px; border-radius: 60px; }
+.cover { position: absolute; left: 0; top: 236px; width: 1080px; height: 608px; display: flex; align-items: center;
+  justify-content: center; font-weight: 700; font-size: 40px; color: #8A8A86;
+  background: #1C1C1A url("cover.jpg") center / cover no-repeat; }
+</style>
+</head>
+<body>
+<div class="band top"><div class="pill">{{PILL}}</div></div>
+<div class="cover">{{COVER_NOTE}}</div>
+<div class="band bottom">{{HINT}}</div>
+</body>
+</html>

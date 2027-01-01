@@ -52,7 +52,7 @@ flowchart TD
 | `skills/instagram-codewords` | слово под постом: правила, написания, тексты директа, публичные ответы, проверка слова до публикации |
 | `skills/chatplace-funnels` | API ChatPlace: воронки, шаги, кнопки, метки, реф-ссылки; воронка в боте с проверкой подписки; аналитика |
 | `skills/telegram-bot-setup` | бот в @BotFather, подключение к ChatPlace, админ канала, проверка подписки, инвайты с именем и лимитом 99999 |
-| `skills/funnel-banners` | баннеры: бриф, публичный скилл баннеров, `codex-image`, правила текста, размеры, загрузка в ChatPlace |
+| `skills/funnel-banners` | баннеры: бриф, `codex-image`, HTML-шаблоны (в том числе квадрат для директа Instagram), правила текста, загрузка в ChatPlace |
 | `skills/funnel-links` | реф-ссылки, UTM, инвайты, необязательные короткие ссылки |
 | `skills/codex-image` | картинки через подписку Codex, без платного API |
 
@@ -142,6 +142,8 @@ python3 skills/chatplace-funnels/scripts/chatplace.py media-upload https://examp
 ```
 
 Id запишите в `welcome_media` и `after_media` конфига бота, а id картинки для директа Instagram (`--platform instagram`) – в `photo_id`.
+Картинка для директа Instagram – только квадрат 1080x1080 (16:9 обрезается): её делает
+`python3 skills/funnel-banners/scripts/render_banner.py out-ig/ --square --cover cover.jpg --png`.
 
 ### Шаг 5. Воронка в боте
 

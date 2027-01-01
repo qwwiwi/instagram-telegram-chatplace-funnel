@@ -50,6 +50,46 @@ class RenderBannerTests(unittest.TestCase):
             self.assertEqual(render_banner.main([tmp, "--brand", "B", "--sub", "S", "--png"]), 1)
 
 
+class SquareBannerTests(unittest.TestCase):
+    """Instagram DM crops 16:9 to a square, so the DM picture is rendered 1080x1080."""
+
+    def render(self, tmp: str, *extra: str) -> str:
+        out = Path(tmp) / "out"
+        self.assertEqual(render_banner.main([str(out), "--square", *extra]), 0)
+        return (out / "banner.html").read_text(encoding="utf-8")
+
+    def test_square_page_is_1080_by_1080_with_neutral_demo_text(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            page = self.render(tmp)
+        self.assertIn("width: 1080px; height: 1080px", page)
+        self.assertIn("БЕСПЛАТНЫЙ ГАЙД", page)
+        self.assertIn("здесь ваша обложка 16:9", page)
+        self.assertNotIn("{{", page)
+
+    def test_square_with_cover_hides_the_cover_note_and_takes_own_texts(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cover = Path(tmp) / "c.jpg"
+            cover.write_bytes(b"jpg")
+            page = self.render(tmp, "--cover", str(cover), "--pill", "МОЙ <УРОК>", "--hint", "жми ниже")
+        self.assertIn("МОЙ &lt;УРОК&gt;", page)
+        self.assertIn("жми ниже", page)
+        self.assertNotIn("здесь ваша обложка", page)
+
+    def test_screenshot_window_follows_the_format(self) -> None:
+        for extra, size in ((["--square"], "1080,1080"), (["--brand", "B", "--sub", "S"], "1280,720")):
+            with tempfile.TemporaryDirectory() as tmp, \
+                    mock.patch.dict(os.environ, {"CHROME_BIN": sys.executable}), \
+                    mock.patch.object(render_banner.subprocess, "run") as run:
+                run.return_value.returncode = 0
+                (Path(tmp) / "banner.png").write_bytes(b"png")
+                self.assertEqual(render_banner.main([tmp, "--png", *extra]), 0)
+                self.assertIn(f"--window-size={size}", run.call_args.args[0])
+
+    def test_delivery_banner_still_needs_brand_and_sub(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(render_banner.main([tmp, "--brand", "B"]), 1)
+
+
 class InstallTests(unittest.TestCase):
     def test_install_copies_every_skill_and_skips_existing(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
