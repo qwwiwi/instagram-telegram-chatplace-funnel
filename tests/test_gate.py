@@ -133,6 +133,14 @@ class BuildTests(unittest.TestCase):
         self.assertEqual({a["mediaFileId"] for a in transport.args_of("automations_messages_attach_media")},
                          {"media-1", "media-2"})
 
+    def test_subscribe_button_label_comes_from_the_config(self) -> None:
+        cfg = dataclasses.replace(gate.load_config(EXAMPLE, env={}), subscribe_label="Подписаться")
+        client, transport = make_client(Api())
+        gate.build(client, cfg, "TG-BOT")
+        created = [a["text"] for a in transport.args_of("automations_inline_buttons_create")]
+        self.assertEqual(created.count("Подписаться"), 2)
+        self.assertNotIn("Подписаться на канал", created)
+
     def test_build_leaves_the_funnel_paused_and_unreachable(self) -> None:
         cfg = gate.load_config(EXAMPLE, env={})
         client, transport = make_client(Api())

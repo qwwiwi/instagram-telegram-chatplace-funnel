@@ -56,6 +56,7 @@ BUTTON_LIMIT = 30  # Telegram cuts longer button captions on narrow screens (sou
 CHANNEL_ID = re.compile(r"^-100\d{6,}$")
 # Next to the skill, not in the current folder: a rebuild must see that the funnel is already on.
 STATE_DIR = Path(__file__).resolve().parent.parent / "out"
+SUBSCRIBE_LABEL = "Подписаться на канал"
 
 
 @dataclass
@@ -74,6 +75,7 @@ class GateConfig:
     welcome_media: str = ""
     after_media: str = ""
     ref_sources: list[tuple[str, str]] = field(default_factory=lambda: [("ig", "instagram")])
+    subscribe_label: str = SUBSCRIBE_LABEL
 
 
 @dataclass
@@ -124,6 +126,7 @@ def load_config(path: Path, env: dict[str, str] | None = None) -> GateConfig:
         channel_id=channel_id,
         welcome_media=str(raw.get("welcome_media") or ""), after_media=str(raw.get("after_media") or ""),
         ref_sources=[(str(s[0]), str(s[1])) for s in sources],
+        subscribe_label=str(raw.get("subscribe_label") or SUBSCRIBE_LABEL),
     )
 
 
@@ -136,7 +139,7 @@ def validate(cfg: GateConfig) -> list[str]:
         problems.append(f"slug «{cfg.slug}»: латиница, цифры, дефис, подчёркивание (Telegram не пропускает кириллицу в start)")
     if not re.fullmatch(r"https://t\.me/\+?[A-Za-z0-9_-]+", cfg.invite):
         problems.append("invite: ожидается ссылка https://t.me/+XXXX (своя на каждое слово, member_limit 99999)")
-    labels = [cfg.get_label, "Подписаться на канал", *[b[0] for b in cfg.after_buttons]]
+    labels = [cfg.get_label, cfg.subscribe_label, *[b[0] for b in cfg.after_buttons]]
     for label in labels:
         if len(label) > BUTTON_LIMIT:
             problems.append(f"кнопка «{label}»: {len(label)} знаков, держите до {BUTTON_LIMIT}")
@@ -289,7 +292,7 @@ def build(client: Client, cfg: GateConfig, bot_id: str) -> GateState:
         for button in old:
             client.call_retry("automations_inline_buttons_delete", {"buttonId": button["id"]})
         if kind == "gate":
-            _url_button(client, message["id"], "Подписаться на канал", cfg.invite, None)
+            _url_button(client, message["id"], cfg.subscribe_label, cfg.invite, None)
             get_button = _created(client.call_retry(
                 "automations_inline_buttons_create",
                 {"messageId": message["id"], "text": cfg.get_label, "position": 0}), "inline_buttons_create")
