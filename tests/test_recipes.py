@@ -69,8 +69,13 @@ class RegistrationRecipeTests(unittest.TestCase):
         with mock.patch.dict(sys.modules, {"broadcast_client": client}), \
                 mock.patch.dict(os.environ, {"CHATPLACE_TG_BOT_ID": "BOT"}), \
                 mock.patch.object(sys, "path", list(sys.path)), \
-                contextlib.chdir(self.cwd), contextlib.redirect_stdout(io.StringIO()):
-            exec(compile(code, "registration.md", "exec"), {"__name__": "__main__"})
+                contextlib.redirect_stdout(io.StringIO()):
+            previous = os.getcwd()  # contextlib.chdir needs 3.11, the kit promises 3.10
+            os.chdir(self.cwd)
+            try:
+                exec(compile(code, "registration.md", "exec"), {"__name__": "__main__"})
+            finally:
+                os.chdir(previous)
 
     def test_build_makes_the_whole_chain_and_opens_it_only_to_the_tester(self) -> None:
         self.run_block(self.build)
