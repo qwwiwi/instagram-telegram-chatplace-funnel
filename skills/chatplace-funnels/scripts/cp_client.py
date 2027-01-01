@@ -308,7 +308,7 @@ def new_automation_id(client: Client, bot_id: str, setup: Any, before: dict[str,
         bot_id: Bot the funnel was created in.
         setup: Answer of ``automations_quick_setup``.
         before: ``automation_names`` taken before quick_setup.
-        word: The word quick_setup got; ChatPlace puts it, upper-cased, into the name.
+        word: The word quick_setup got; ChatPlace puts it, upper-cased, between «…» in the name.
 
     Raises:
         ChatPlaceError: If the new funnel cannot be told apart. Nothing is changed in that case.
@@ -320,7 +320,8 @@ def new_automation_id(client: Client, bot_id: str, setup: Any, before: dict[str,
         new = {i: n for i, n in automation_names(client, bot_id).items() if i not in before}
         candidates = list(new)
         # Even a single new funnel must carry our word: it may be somebody else's, made at the same moment.
-        candidates = [i for i in candidates if word.casefold() in new[i].casefold()]
+        candidates = [i for i in candidates
+                      if word.casefold() in (quoted.casefold() for quoted in re.findall(r"«([^«»]*)»", new[i]))]
     if len(candidates) != 1:
         raise ChatPlaceError(
             f"не могу однозначно определить новую воронку (подходит: {len(candidates)}). Ничего не менял. "

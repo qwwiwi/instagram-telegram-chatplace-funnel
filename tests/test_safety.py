@@ -116,6 +116,23 @@ class NewFunnelTests(Case):
         self.failure(self.create)
         self.assertFalse({"automations_change_status", "automations_triggers_set"} & set(self.transport.tools()))
 
+    def test_the_word_must_be_exactly_the_one_between_the_quotes(self) -> None:
+        for name in ("«{}2» to Direct", "«МОЙ {}» to Direct", "{} to Direct", "«{}» to Direct"):
+            self.setUp()
+
+            def answer(tool: str, args: dict) -> object:
+                if tool == "automations_quick_setup":
+                    self.api.funnels.append({"id": "x", "name": name.format(args["startMessages"][0].upper())})
+                    return {"success": True}
+                return self.api(tool, args)
+
+            self.client, self.transport = make_client(answer)
+            if name.startswith("«{}»"):
+                self.assertEqual(self.create(), "x")
+            else:
+                self.failure(self.create)
+                self.assertNotIn("automations_change_status", self.transport.tools())
+
     def test_a_list_of_unknown_shape_stops_before_anything_is_created(self) -> None:
         self.api.fail[("automations_list", "")] = {"message": "later"}
         self.failure(self.create)
