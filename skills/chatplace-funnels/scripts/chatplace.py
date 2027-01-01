@@ -11,7 +11,8 @@ Usage examples:
     python3 chatplace.py status <AUTOMATION_ID> paused
     python3 chatplace.py comments --bot-id <ID>
     python3 chatplace.py tags-create kw_word --color "#FF5733"
-    python3 chatplace.py ref-create --name word_ig --automation-id <ID> --slug word_ig --utm instagram
+    python3 chatplace.py ref-create --name word_ig --automation-id <ID> --slug word_ig --utm instagram \\
+        --tag-id <ID of the tag «источник: instagram»>
     python3 chatplace.py media-upload https://example.com/banner.jpg --platform telegram
     python3 chatplace.py health --bot-id <ID>
     python3 chatplace.py analytics <AUTOMATION_ID> --from 2026-01-01 --to 2026-01-31
@@ -109,6 +110,7 @@ def build_parser() -> argparse.ArgumentParser:
     rl.add_argument("--slug", required=True)
     rl.add_argument("--utm", default="")
     rl.add_argument("--keep-priority", action="store_true")
+    rl.add_argument("--tag-id", action="append", default=[], help="tag id to put on a person (repeatable)")
     sub.add_parser("ref-list")
     mu = sub.add_parser("media-upload", help="media_files_upload from a PUBLIC url")
     mu.add_argument("url")
@@ -151,6 +153,8 @@ def run(args: argparse.Namespace, client: Client) -> Any:
                                    "keepPriority": args.keep_priority, "slug": args.slug}
         if args.utm:
             payload["utm"] = args.utm
+        if args.tag_id:
+            payload["tagIds"] = args.tag_id
         return client.call_retry("ref_links_create", payload)
     if cmd == "ref-list":
         return client.call_retry("ref_links_list", {})

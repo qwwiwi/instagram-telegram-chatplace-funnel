@@ -31,6 +31,8 @@ def handler(tool: str, args: dict) -> object:
         return [{"id": "g1", "name": "Проверка подписки «ГАЙД»"}]
     if tool == "automations_get_detail":
         return DETAIL
+    if tool == "tags_list":
+        return []
     if tool.endswith("_create"):
         return {"id": f"new-{tool}", "link": "https://t.me/your_bot?start=gayd_ig"}
     return {"ok": True}
@@ -109,6 +111,32 @@ class BuildTests(unittest.TestCase):
         for button_id in get_ids:
             steps = [t for t, a in transport.calls if a.get("buttonId") == button_id]
             self.assertEqual(steps, ["automations_buttons_connect", "automations_inline_buttons_setup"])
+
+    def test_every_ref_link_gets_a_source_tag(self) -> None:
+        cfg = dataclasses.replace(gate.load_config(EXAMPLE, env={}),
+                                  ref_sources=[("ig", "instagram"), ("yt", "youtube")])
+
+        def tags(tool: str, args: dict) -> object:
+            if tool == "tags_list":
+                return [{"id": "tag-old", "name": "источник: instagram"}]
+            if tool == "tags_create":
+                return {"id": "tag-new"}
+            return handler(tool, args)
+
+        client, transport = make_client(tags)
+        gate.build(client, cfg, "TG-BOT")
+
+        self.assertEqual([a["name"] for a in transport.args_of("tags_create")], ["источник: youtube"])
+        self.assertEqual([a["tagIds"] for a in transport.args_of("ref_links_create")], [["tag-old"], ["tag-new"]])
+
+    def test_tag_failure_stops_before_anything_is_built(self) -> None:
+        def broken(tool: str, args: dict) -> object:
+            return {} if tool == "tags_create" else handler(tool, args)
+
+        client, transport = make_client(broken)
+        with self.assertRaises(ChatPlaceError):
+            gate.build(client, gate.load_config(EXAMPLE, env={}), "TG-BOT")
+        self.assertNotIn("automations_quick_setup", transport.tools())
 
     def test_missing_automation_raises(self) -> None:
         def no_list(tool: str, args: dict) -> object:

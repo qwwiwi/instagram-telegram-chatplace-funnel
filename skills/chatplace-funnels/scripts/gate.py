@@ -23,6 +23,8 @@ Facts used (from the source material, проверьте в документац
       trackClicks=false so that the link opens directly (no ChatPlace wrapper);
     * buttons are one-time by default: the «get» button is set up with multipleClick=true,
       otherwise a person who pressed it before subscribing gets no answer on the second press;
+    * the ``utm`` of a ref link is not shown on the person's profile, so every link also gets the tag
+      «источник: <utm>» (``tagIds``);
     * Telegram bots have no comment triggers: only messageContains / messageEquals / messageAnyValue.
 """
 from __future__ import annotations
@@ -151,6 +153,33 @@ def _created(result: Any, tool: str) -> dict[str, Any]:
     return result
 
 
+def _source_tags(client: Client, cfg: GateConfig) -> dict[str, str]:
+    """Find or create the tag «источник: <utm>» of every ref source.
+
+    The ``utm`` of a ref link is seen only in the link counter, not on the person's profile, so each
+    link also gets a tag. Runs before the funnel is built: a failure leaves nothing half-done.
+
+    Returns:
+        Mapping utm -> tag id.
+
+    Raises:
+        ChatPlaceError: If the tag list is unreadable or a tag is created without an id.
+    """
+    listing = client.call_retry("tags_list", {})
+    items = listing.get("items") if isinstance(listing, dict) else listing
+    if not isinstance(items, list):
+        raise ChatPlaceError(f"tags_list: неожиданный ответ: {str(listing)[:200]}")
+    known = {str(t.get("name")): str(t["id"]) for t in items if isinstance(t, dict) and t.get("id")}
+    result: dict[str, str] = {}
+    for _, utm in cfg.ref_sources:
+        name = f"источник: {utm}"
+        if name not in known:
+            tag = _created(client.call_retry("tags_create", {"name": name, "color": "#FF5733"}), "tags_create")
+            known[name] = str(tag["id"])
+        result[utm] = known[name]
+    return result
+
+
 def _url_button(client: Client, message_id: str, text: str, url: str, next_id: str | None) -> None:
     """Create a direct url button (no ChatPlace click wrapper)."""
     button = _created(client.call_retry("automations_inline_buttons_create",
@@ -174,6 +203,7 @@ def build(client: Client, cfg: GateConfig, bot_id: str) -> str:
     problems = validate(cfg)
     if problems:
         raise ChatPlaceError("конфиг не прошёл проверку: " + "; ".join(problems))
+    source_tags = _source_tags(client, cfg)
     setup = client.call_retry("automations_quick_setup", quick_setup_args(cfg, bot_id), tries=1)
     if not (isinstance(setup, dict) and setup.get("success")):
         raise ChatPlaceError(f"quick_setup не удался: {setup}")
@@ -226,7 +256,7 @@ def build(client: Client, cfg: GateConfig, bot_id: str) -> str:
         slug = f"{cfg.slug}_{suffix}"
         result = client.call_retry("ref_links_create", {
             "name": slug, "automationId": aid, "status": "active", "keepPriority": False,
-            "slug": slug, "utm": utm})
+            "slug": slug, "utm": utm, "tagIds": [source_tags[utm]]})
         LOG.info("ref link: %s", result.get("link") if isinstance(result, dict) else result)
     return aid
 

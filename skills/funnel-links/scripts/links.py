@@ -3,6 +3,7 @@
 
 Usage:
     python3 links.py utm https://example.com/lesson --source instagram --medium dm --campaign word
+    python3 links.py utm https://example.com/pay --source telegram --medium bot --campaign word --person
     python3 links.py bot-link your_bot word_ig
     python3 links.py slug "Новый Урок"          # -> latin slug candidate
     python3 links.py check https://t.me/+XXXX   # sanity-check an invite link shape
@@ -22,6 +23,9 @@ LOG = logging.getLogger("links")
 SLUG_RE = re.compile(r"^[a-z0-9_-]+$")
 BOT_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{4,31}$")
 INVITE_RE = re.compile(r"^https://t\.me/\+[A-Za-z0-9_-]+$")
+TELEGRAM_HOSTS = {"t.me", "telegram.me"}
+# ChatPlace fills these per recipient, so they must stay literal (not url-encoded).
+PERSON_PARAMS = {"utm_term": "{{acq_source}}", "tg_id": "{{telegramUserId}}"}
 TRANSLIT = {
     "а": "a", "б": "b", "в": "v", "г": "g", "д": "d", "е": "e", "ё": "e", "ж": "zh", "з": "z", "и": "i",
     "й": "y", "к": "k", "л": "l", "м": "m", "н": "n", "о": "o", "п": "p", "р": "r", "с": "s", "т": "t",
@@ -52,6 +56,25 @@ def add_utm(url: str, source: str, medium: str, campaign: str, content: str = ""
     query = [(k, v) for k, v in query if k not in wanted]
     query += [(k, v) for k, v in wanted.items() if v]
     return urllib.parse.urlunsplit(parts._replace(query=urllib.parse.urlencode(query)))
+
+
+def add_person(url: str) -> str:
+    """Append the first source and the Telegram id of the person to a link to YOUR OWN site.
+
+    The link is meant for a ChatPlace button or text: ``{{acq_source}}`` is a variable you create,
+    ``{{telegramUserId}}`` is a system one. Other query parameters are kept as they are.
+
+    Raises:
+        ValueError: If the url is not http(s) or leads to Telegram.
+    """
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme not in {"http", "https"} or not parts.netloc:
+        raise ValueError(f"нужна полная ссылка на ваш сайт (https://…), а не «{url}»")
+    if (parts.hostname or "") in TELEGRAM_HOSTS:
+        raise ValueError("метки человека добавляют только в ссылки на свой сайт, не в t.me")
+    query = [p for p in parts.query.split("&") if p and p.split("=", 1)[0] not in PERSON_PARAMS]
+    query += [f"{name}={value}" for name, value in PERSON_PARAMS.items()]
+    return urllib.parse.urlunsplit(parts._replace(query="&".join(query)))
 
 
 def bot_link(bot_username: str, ref: str) -> str:
@@ -91,6 +114,8 @@ def main(argv: list[str] | None = None) -> int:
     u.add_argument("--medium", required=True)
     u.add_argument("--campaign", required=True)
     u.add_argument("--content", default="")
+    u.add_argument("--person", action="store_true",
+                   help="own site only: add utm_term={{acq_source}}&tg_id={{telegramUserId}} for ChatPlace")
     b = sub.add_parser("bot-link")
     b.add_argument("bot")
     b.add_argument("ref")
@@ -99,7 +124,8 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     try:
         if args.cmd == "utm":
-            print(add_utm(args.url, args.source, args.medium, args.campaign, args.content))
+            url = add_utm(args.url, args.source, args.medium, args.campaign, args.content)
+            print(add_person(url) if args.person else url)
         elif args.cmd == "bot-link":
             print(bot_link(args.bot, args.ref))
         elif args.cmd == "slug":
