@@ -59,10 +59,13 @@ python3 skills/chatplace-funnels/scripts/chatplace.py bots
 
 ## Главные правила
 
-1. **Тип формы `Template`, не `QuickAnswer`.** У `Template` кнопка внутри пузыря и ссылка открывается; у `QuickAnswer` кнопка
-   серой пилюлей сбоку, и по нажатию боту уходит текст кнопки – наружу ничего не открывается. В каждом
-   `automations_messages_create` передавайте `"formType": "template"`. Тип потом не поменять
+1. **В Instagram тип формы `Template`, не `QuickAnswer`.** У `Template` кнопка внутри пузыря и ссылка открывается; у
+   `QuickAnswer` кнопка серой пилюлей сбоку, и по нажатию боту уходит текст кнопки – наружу ничего не открывается. В
+   каждом `automations_messages_create` для Instagram-бота передавайте `"formType": "template"`. Тип потом не поменять
    (`set_form_type` отвечает `You can not change type`) – только пересобрать блок.
+   **Это правило только для Instagram:** в Telegram поле `formType` не передавайте вообще. На `template` API отвечает
+   отказом `Template form type is only available for Instagram bots`, а без поля в Telegram получаются обычные кнопки
+   под сообщением.
 2. **Начинайте воронку с `automations_quick_setup`.** `automations_create` заводит первый блок в `QuickAnswer`, и удалить
    первый блок API не даёт. `quick_setup` создаёт первые сообщения сразу в `Template`.
 3. **Кнопку нельзя вешать на action-блок:** API примет, `get_detail` покажет, человек не увидит ничего.
@@ -184,7 +187,7 @@ python3 scripts/chatplace.py analytics <id> --from 2026-01-01 --to 2026-01-31   
 
 1. После каждого «висящего» сообщения есть кнопка или action-блок.
 2. У каждой карточки есть входящая кнопка (иначе человек её не увидит).
-3. Видимые сообщения – `message` + `Template`; у action-блоков кнопок нет.
+3. Видимые сообщения – `message`; в Instagram они `Template`, в Telegram – без `formType`; у action-блоков кнопок нет.
 4. Ссылочные кнопки – `trackClicks: false`; кнопка «Получить» – `multipleClick: true` (проверьте: нажать без
    подписки, подписаться, нажать ту же кнопку ещё раз).
 5. Реф-ссылка ведёт на актуальную воронку (`ref_links_list`); старую воронку – на паузу.

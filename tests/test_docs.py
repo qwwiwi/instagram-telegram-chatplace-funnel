@@ -49,5 +49,17 @@ class BannerRuleTests(unittest.TestCase):
             self.assertNotIn("скилл генерации баннеров", text, path.name)
 
 
+class FormTypeRuleTests(unittest.TestCase):
+    """ChatPlace rejects formType «template» in a Telegram bot, so the rule must name the exception."""
+
+    def test_rule_and_checklist_limit_form_type_to_instagram(self) -> None:
+        text = (SKILLS / "chatplace-funnels" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("в Telegram поле `formType` не передавайте", text)
+        self.assertIn("Template form type is only available for Instagram bots", text)
+        checklist = text.split("## Чек-лист перед запуском", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("Instagram", checklist)
+        self.assertIn("Telegram – без `formType`", checklist)
+
+
 if __name__ == "__main__":
     unittest.main()
