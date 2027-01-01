@@ -1,6 +1,7 @@
 {
   "name": "Цепочка после урока",
   "buyer_tag": "купил",
+  "exit_tags": ["отписался"],
   "messages": [
     {"after_hours": 0, "text": "<b>Урок «Первый AI-агент» открыт.</b>\n\nНачни с первых двадцати минут.", "button": "Открыть урок", "url": "https://example.com/lesson"},
     {"after_hours": 1, "text": "<b>Одно задание из урока.</b>\n\nВыпиши задачу, которую делаешь руками каждый день.", "button": "Вернуться к уроку", "url": "https://example.com/lesson"},

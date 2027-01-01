@@ -6,7 +6,8 @@
 
 One call of ``automations_create_from_schema`` creates the whole flow:
 
-    message 1 -> wait -> has the buyer tag? yes: stop. no: message 2 -> wait -> ... -> last message
+    has an exit tag? yes: stop. no: message 1 -> wait -> has the buyer or an exit tag? yes: stop.
+    no: message 2 -> wait -> ... -> last message
 
 The flow starts on a random secret word, so nobody can get into it by accident. Nothing is sent and nothing
 is switched on here. ``--fast-test`` makes every wait one minute: switch that copy on, write the word to the
@@ -23,6 +24,7 @@ import json
 import logging
 import re
 import secrets
+import shlex
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -106,7 +108,7 @@ def warnings(cfg: ChainConfig) -> list[str]:
 
 
 def schema(cfg: ChainConfig, fast: bool = False) -> list[dict[str, Any]]:
-    """Steps of ``automations_create_from_schema``: message, then (wait, tag check, message) for each next one."""
+    """Steps of ``automations_create_from_schema``: exit-tag check, message, then (wait, tag check, message)."""
     steps: list[dict[str, Any]] = []
 
     def block(kind: str, **body: Any) -> dict[str, Any]:
@@ -115,6 +117,14 @@ def schema(cfg: ChainConfig, fast: bool = False) -> list[dict[str, Any]]:
                       "coordinateY": 100, "nextStepId": None, **body})
         return steps[-1]
 
+    def stop_if_tagged(tags: list[str]) -> dict[str, Any]:
+        check = block("condition", condition={"type": "has_tags", "tagNames": tags, "fulfilledType": "one_or_more",
+                                              "nextStepId": None, "failedStepId": None})
+        check["condition"]["failedStepId"] = check["stepId"] + 1
+        return check
+
+    if cfg.exit_tags:  # somebody who unsubscribed must not get even the first message
+        stop_if_tagged(cfg.exit_tags)
     previous: dict[str, Any] | None = None
     sent_at = 0
     for message in cfg.messages:
@@ -122,11 +132,8 @@ def schema(cfg: ChainConfig, fast: bool = False) -> list[dict[str, Any]]:
             value = {"type": MINUTES, "delay": "1"} if fast else {"type": HOURS, "delay": str(message.after_hours - sent_at)}
             wait = block("action", action={"type": "delay", "value": value, "nextStepId": None})
             previous["nextStepId"] = wait["stepId"]
-            check = block("condition", condition={
-                "type": "has_tags", "tagNames": [cfg.buyer_tag, *cfg.exit_tags], "fulfilledType": "one_or_more",
-                "nextStepId": None, "failedStepId": None})
+            check = stop_if_tagged([cfg.buyer_tag, *cfg.exit_tags])
             wait["nextStepId"] = wait["action"]["nextStepId"] = check["stepId"]
-            check["condition"]["failedStepId"] = check["stepId"] + 1
         previous = block("message", content=message.text, callToAction=[{
             "name": message.button, "url": message.url, "type": "multiple", "nextStepId": None,
             "trackClicks": False}])
@@ -185,10 +192,14 @@ def main(argv: list[str] | None = None) -> int:
     except ChatPlaceError as exc:
         print(f"Ошибка: {exc}", file=sys.stderr)
         return 1
-    switch = Path(__file__).resolve().parents[2] / "chatplace-funnels" / "scripts" / "chatplace.py"
-    print(f"automation {automation_id} создана на паузе. Тест только себе: включите её "
-          f"(python3 {switch} status {automation_id} active), напишите боту «{word}», "
-          f"затем поставьте на паузу. Метку «{cfg.buyer_tag}» после оплаты ставите вы: этот набор её не ставит.")
+    # The same client as build: it also reads the key from CHATPLACE_ENV_FILE.
+    client = str(Path(__file__).resolve().parent / "broadcast_client.py")
+    on, off = (shlex.join(["python3", client, "call", "automations_change_status",
+                           json.dumps({"automationId": automation_id, "status": status})])
+               for status in ("active", "paused"))
+    print(f"automation {automation_id} создана на паузе. Тест только себе, включите:\n{on}\n"
+          f"напишите боту «{word}», затем поставьте на паузу:\n{off}\n"
+          f"Метку «{cfg.buyer_tag}» после оплаты ставите вы: этот набор её не ставит.")
     return 0
 
 

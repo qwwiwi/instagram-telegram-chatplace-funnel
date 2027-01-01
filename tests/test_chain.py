@@ -32,19 +32,29 @@ class ChainTests(unittest.TestCase):
     def test_schema_waits_and_drops_buyers_before_every_later_message(self) -> None:
         steps = {s["stepId"]: s for s in chain.schema(self.cfg())}
         seen: list[str] = []
-        block, delays = steps[1], []
+        block, delays = steps[steps[1]["condition"]["failedStepId"]], []  # past the exit check
         while block is not None:
             seen.append(block["type"])
             if block["type"] == "action":
                 delays.append((block["action"]["value"]["type"], block["action"]["value"]["delay"]))
             if block["type"] == "condition":
-                self.assertEqual(block["condition"]["tagNames"], ["купил"])
+                self.assertEqual(block["condition"]["tagNames"], ["купил", "отписался"])
                 self.assertIsNone(block["condition"]["nextStepId"])  # has the tag: the chain ends
                 block = steps[block["condition"]["failedStepId"]]
             else:
                 block = steps.get(block["nextStepId"])
         self.assertEqual(seen, ["message"] + ["action", "condition", "message"] * 4)
         self.assertEqual(delays, [("3", "1"), ("3", "23"), ("3", "48"), ("3", "48")])
+
+    def test_exit_tags_are_checked_before_the_first_message(self) -> None:
+        cfg = self.cfg()
+        self.assertIn("отписался", cfg.exit_tags)
+        for messages in (cfg.messages, cfg.messages[:1]):
+            steps = {s["stepId"]: s for s in chain.schema(dataclasses.replace(cfg, messages=messages))}
+            self.assertEqual(steps[1]["type"], "condition")
+            self.assertEqual(steps[1]["condition"]["tagNames"], cfg.exit_tags)
+            self.assertIsNone(steps[1]["condition"]["nextStepId"])
+            self.assertEqual(steps[steps[1]["condition"]["failedStepId"]]["content"], messages[0].text)
 
     def test_fast_test_waits_a_minute_each_time(self) -> None:
         delays = [s["action"]["value"] for s in chain.schema(self.cfg(), fast=True) if s["type"] == "action"]
