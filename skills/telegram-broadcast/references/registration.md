@@ -139,7 +139,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, "skills/telegram-broadcast/scripts")
-from broadcast_client import call
+from broadcast_client import ChatPlaceError, call
 
 WORD = "webinar"  # настоящее слово и слаг реф-ссылки: латиница, цифры, - и _
 state = json.loads(Path("out/registration.json").read_text(encoding="utf-8"))
@@ -149,11 +149,18 @@ def items(answer):
     return answer if isinstance(answer, list) else answer["items"]
 
 
-tested = any(
-    m.get("side") == "client" and str(m.get("message") or "").strip().casefold() == state["test_word"]
-    for chat in items(call("chats_list", {"limit": 200}))
-    for m in items(call("chats_messages", {"chatId": chat["id"], "limit": 100})))
-if not tested:
+
+
+def wrote_test_word(chat_id):
+    try:
+        msgs = items(call("chats_messages", {"chatId": chat_id, "limit": 100}))
+    except ChatPlaceError:
+        return False  # one unreadable chat must not stop the check
+    return any(m.get("side") == "client" and str(m.get("message") or "").strip().casefold() == state["test_word"]
+               for m in msgs)
+
+
+if not any(wrote_test_word(chat["id"]) for chat in items(call("chats_list", {"limit": 200}))):
     raise SystemExit(f"теста не было: напишите боту «{state['test_word']}» и пройдите анкету")
 
 SOURCE = "источник: channel-post"

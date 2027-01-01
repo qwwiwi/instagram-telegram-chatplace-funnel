@@ -39,8 +39,10 @@ class FakeBot:
         if tool == "automations_get_detail":
             return {"steps": [{"id": "step", "messages": [{"id": "announce"}]}]}
         if tool == "chats_list":
-            return [{"id": "me"}]
+            return [{"id": "broken"}, {"id": "me"}]
         if tool == "chats_messages":
+            if args["chatId"] == "broken":
+                raise RuntimeError("HTTP 500")
             return [{"side": "client", "message": text} for text in self.said]
         if tool.endswith("_create"):
             self.made += 1
@@ -63,6 +65,7 @@ class RegistrationRecipeTests(unittest.TestCase):
     def run_block(self, code: str) -> None:
         client = ModuleType("broadcast_client")
         client.call = self.bot  # type: ignore[attr-defined]
+        client.ChatPlaceError = RuntimeError  # type: ignore[attr-defined]
         with mock.patch.dict(sys.modules, {"broadcast_client": client}), \
                 mock.patch.dict(os.environ, {"CHATPLACE_TG_BOT_ID": "BOT"}), \
                 mock.patch.object(sys, "path", list(sys.path)), \

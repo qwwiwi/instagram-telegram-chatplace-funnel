@@ -274,6 +274,38 @@ class ActivateTests(unittest.TestCase):
             gate.activate(self.client, self.cfg, self.state)
         self.assertEqual(len(self.transport.args_of("ref_links_create")), 1)
 
+    def test_config_changed_after_build_stops_before_any_call(self) -> None:
+        self.api.client_words = [self.state.test_word]
+        for changes in ({"ref_sources": [("yt", "youtube")]}, {"ref_sources": []}, {"word": "ДРУГОЕ"}):
+            with self.assertRaises(ChatPlaceError):
+                gate.activate(self.client, dataclasses.replace(self.cfg, **changes), self.state)
+        self.assertEqual(len(self.transport.calls), self.built)
+
+    def test_failed_ref_link_is_reported_as_funnel_already_on(self) -> None:
+        self.api.client_words = [self.state.test_word]
+
+        def no_link(tool: str, args: dict) -> object:
+            return {"type": "error"} if tool == "ref_links_create" else self.api(tool, args)
+
+        client, _ = make_client(no_link)
+        with mock.patch("cp_client.time.sleep"), self.assertRaisesRegex(ChatPlaceError, "ВКЛЮЧЕНА"), \
+                self.assertLogs("chatplace", "WARNING"):
+            gate.activate(client, self.cfg, self.state)
+        self.assertTrue(self.state.activated)
+
+    def test_build_is_refused_over_a_funnel_that_is_already_on(self) -> None:
+        self.api = Api()
+        client, transport = make_client(self.api)
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gate.Client, "from_env", return_value=client), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            build = ["--state-dir", tmp, "build", str(EXAMPLE), "--bot-id", "TG-BOT"]
+            self.assertEqual(gate.main(build), 0)
+            self.api.client_words = [transport.args_of("automations_quick_setup")[0]["startMessages"][0]]
+            self.assertEqual(gate.main(["--state-dir", tmp, "activate", str(EXAMPLE), "--tested"]), 0)
+            self.assertEqual(gate.main(build), 1)
+        self.assertEqual(len(transport.args_of("automations_quick_setup")), 1)
+        self.assertEqual(gate.STATE_DIR, helpers.ROOT / "skills" / "chatplace-funnels" / "out")
+
     def test_command_needs_the_confirmation_flag(self) -> None:
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
             gate.main(["activate", str(EXAMPLE)])

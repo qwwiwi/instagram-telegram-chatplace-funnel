@@ -25,6 +25,7 @@ class FakeApi:
         self.text = "<b>Через час начинаем.</b>"
         self.chats: dict[str, list[dict[str, Any]]] = {"me": []}
         self.copy_tags: list[str] = []
+        self.listing: list[dict[str, Any]] = [{"id": "M1", "automationId": "A1", "tags": ["event"]}]
 
     def say(self, chat: str, side: str, text: str) -> None:
         stamp = sum(len(m) for m in self.chats.values()) + 1
@@ -45,7 +46,7 @@ class FakeApi:
         if tool == "chats_messages":
             return self.chats[args["chatId"]]
         if tool == "mailings_list":
-            return [{"id": "M1", "automationId": "A1"}]
+            return [dict(m) for m in self.listing]
         if tool == "mailings_copy":
             return {"id": "COPY", "automationId": "A-copy"}
         if tool == "mailings_update":
@@ -114,6 +115,36 @@ class MailingCommandTests(unittest.TestCase):
         self.assertEqual([a["mailingId"] for a in self.api.sends()], ["COPY", "M1"])
         self.assertNotEqual(self.run_cmd("send", "--mailing-id", "M1", "--confirm", "7", "--now"), 0)
         self.assertEqual(len(self.api.sends()), 2)
+
+    def test_a_new_test_does_not_allow_a_second_send(self) -> None:
+        self.passed_test()
+        self.assertEqual(self.run_cmd("send", "--mailing-id", "M1", "--confirm", "7", "--now"), 0, self.output)
+        self.assertNotEqual(self.run_cmd("test", "--bot-id", "B", "--mailing-id", "M1", "--automation-id", "A1"), 0)
+        self.assertNotEqual(self.run_cmd("send", "--mailing-id", "M1", "--confirm", "7", "--now"), 0)
+        self.assertEqual([a["mailingId"] for a in self.api.sends()], ["COPY", "M1"])
+
+    def test_unverifiable_automation_id_is_refused(self) -> None:
+        self.api.say("me", "client", self.setup_test_person())
+        self.api.listing = []
+        self.assertNotEqual(self.run_cmd("test", "--bot-id", "B", "--mailing-id", "M1", "--automation-id", "A1"), 0)
+        self.assertEqual(self.api.sends(), [])
+
+    def test_another_bot_message_is_not_the_test(self) -> None:
+        self.passed_test()
+        self.api.chats["me"] = [m for m in self.api.chats["me"] if m["side"] == "client"]
+        self.api.say("me", "bot", "Меню бота")
+        self.assertNotEqual(self.run_cmd("send", "--mailing-id", "M1", "--confirm", "7", "--now"), 0)
+        self.assertEqual(len(self.api.sends()), 1)
+
+    def test_audience_changed_after_the_test_is_refused(self) -> None:
+        self.passed_test()
+        self.api.listing[0]["tags"] = ["everybody"]
+        self.assertNotEqual(self.run_cmd("send", "--mailing-id", "M1", "--confirm", "7", "--now"), 0)
+        self.assertEqual(len(self.api.sends()), 1)
+
+    def test_state_does_not_depend_on_the_current_folder(self) -> None:
+        self.assertTrue(self.mailing.STATE_DIR.is_absolute())
+        self.assertEqual(self.mailing.STATE_DIR, SKILL / "out")
 
     def test_scheduled_send_passes_an_integer_timestamp(self) -> None:
         self.passed_test()
