@@ -61,5 +61,20 @@ class FormTypeRuleTests(unittest.TestCase):
         self.assertIn("Telegram – без `formType`", checklist)
 
 
+
+
+class SellingCopyTests(unittest.TestCase):
+    """The skill was made from an internal one: nothing internal may stay in the public text."""
+
+    def test_no_internal_data_and_no_outside_skills(self) -> None:
+        text = (SKILLS / "selling-copy" / "SKILL.md").read_text(encoding="utf-8")
+        for pattern in (r"принц", r"\d\s?₽", r"@\w+bot\b", r"~/|\.\./", r"\bmsgs?\s?\d", r"\b\d{1,2}\.\d{2}\b",
+                        r"\byt-titles\b", r"COPY\.md", r"TONE_OF_VOICE", r"skills\.sh"):
+            self.assertIsNone(re.search(pattern, text, re.IGNORECASE), pattern)
+        self.assertIn("владелец", text.lower())
+        for name in re.findall(r"скилл[а-я]* `([a-z][a-z-]+)`", text):
+            self.assertTrue((SKILLS / name / "SKILL.md").is_file(), name)
+
+
 if __name__ == "__main__":
     unittest.main()
