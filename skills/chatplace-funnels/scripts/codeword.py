@@ -6,13 +6,14 @@ Flow (see skills/instagram-codewords/SKILL.md):
     -> DM 1 (hook + button) -> DM 2 (link button) -> optional reminder.
 
 Steps performed by ``create``:
-    1. ``automations_quick_setup`` with ONE spelling of the word (several Cyrillic
-       spellings at once failed with «keyword is already used» in the source material);
-    2. find the new automation id (by response, or as the one that was not there before);
-    3. PAUSE it at once: quick_setup creates the automation switched on;
+    1. ``automations_quick_setup`` on a random test word: it creates the automation switched on;
+    2. find the new automation id (by response, or as the new one that carries the test word);
+    3. PAUSE it and read the status back: no real word before the pause is confirmed;
     4. strip the ``<p>`` wrappers quick_setup puts around texts;
-    5. add the other spellings one by one via ``automations_triggers_set`` (cumulative);
-    6. switch it on only if ``--activate`` is passed.
+    5. put the spellings one by one via ``automations_triggers_set`` (cumulative; several Cyrillic spellings
+       at once failed with «keyword is already used» in the source material);
+    6. rename the automation from the test word to the real one;
+    7. switch it on only if ``--activate`` is passed.
 
 Usage:
     python3 codeword.py check  funnel.json
@@ -36,8 +37,8 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from cp_client import (ChatPlaceError, Client, automation_names, clean_p_wrappers, iter_messages,  # noqa: E402
-                       new_automation_id)
+from cp_client import (ChatPlaceError, Client, automation_names, clean_p_wrappers, cli, iter_messages,  # noqa: E402
+                       new_automation_id, pause_confirmed)
 
 LOG = logging.getLogger("codeword")
 
@@ -154,13 +155,18 @@ def validate(cfg: CodewordConfig) -> list[str]:
     return problems
 
 
-def quick_setup_args(cfg: CodewordConfig, bot_id: str, auto_answers: bool = True) -> dict[str, Any]:
-    """Arguments of ``automations_quick_setup`` (template ``base``, ONE spelling of the word)."""
+def test_word(cfg: CodewordConfig) -> str:
+    """A word nobody can guess: what ChatPlace creates switched on listens to it until the pause."""
+    return "test" + re.sub(r"[^a-z0-9]", "", cfg.slug) + secrets.token_hex(4)
+
+
+def quick_setup_args(cfg: CodewordConfig, bot_id: str, word: str, auto_answers: bool = True) -> dict[str, Any]:
+    """Arguments of ``automations_quick_setup`` (template ``base``, the one ``word`` it starts on)."""
     args: dict[str, Any] = {
         "botId": bot_id,
         "templateType": "base",
         "triggerType": cfg.trigger_types,
-        "startMessages": [all_variants(cfg)[0]],
+        "startMessages": [word],
         "welcomeMessage": cfg.welcome_message,
         "welcomeButton": cfg.welcome_button,
         "messageWithLink": cfg.link_message,
@@ -204,20 +210,27 @@ def comment_update_args(cfg: CodewordConfig, bot_id: str, rule_id: str) -> dict[
     return {"commentId": rule_id, **args}
 
 
-def plan(cfg: CodewordConfig, bot_id: str, comment_rule: bool = False) -> list[tuple[str, dict[str, Any]]]:
+def plan(cfg: CodewordConfig, bot_id: str, comment_rule: bool = False,
+         activate: bool = False) -> list[tuple[str, dict[str, Any]]]:
     """List the MCP calls ``create`` would make (automation id shown as a placeholder)."""
     placeholder = "<AUTOMATION_ID>"
     calls: list[tuple[str, dict[str, Any]]] = [
-        ("automations_quick_setup", quick_setup_args(cfg, bot_id, auto_answers=not comment_rule)),
+        ("automations_quick_setup", quick_setup_args(cfg, bot_id, "<ТЕСТОВОЕ_СЛОВО>", not comment_rule)),
         ("automations_change_status", {"automationId": placeholder, "status": "paused"}),
+        ("automations_get_detail", {"automationId": placeholder, "note": "confirm the pause"}),
     ]
     calls.append(("automations_get_detail + automations_messages_update", {"automationId": placeholder, "note": "strip <p>"}))
-    for count in range(2, len(all_variants(cfg)) + 1):
+    for count in range(1, len(all_variants(cfg)) + 1):
         calls.append(("automations_triggers_set", triggers_args(cfg, placeholder, count)))
+    calls.append(("automations_update", {"automationId": placeholder, "name": "<ИМЯ С НАСТОЯЩИМ СЛОВОМ>"}))
     if comment_rule:
         calls.append(("comments_create", comment_rule_args(cfg, bot_id, ["<ТЕСТОВОЕ_СЛОВО>"])))
         calls.append(("comments_change_status", {"commentId": "<RULE_ID>", "status": "paused"}))
         calls.append(("comments_update", comment_update_args(cfg, bot_id, "<RULE_ID>")))
+    if activate:
+        calls.append(("automations_change_status", {"automationId": placeholder, "status": "active"}))
+        if comment_rule:
+            calls.append(("comments_change_status", {"commentId": "<RULE_ID>", "status": "active"}))
     return calls
 
 
@@ -228,17 +241,38 @@ def create_comment_rule(client: Client, cfg: CodewordConfig, bot_id: str) -> str
     born on a word nobody can guess, paused, and only then given the real words.
 
     Raises:
-        ChatPlaceError: If comments_create answers without an id or an API call fails.
+        ChatPlaceError: If comments_create answers without an id or an API call fails; the text says what may
+            be left switched on.
     """
-    word = "test" + re.sub(r"[^a-z0-9]", "", cfg.slug) + secrets.token_hex(4)
-    created = client.call_retry("comments_create", comment_rule_args(cfg, bot_id, [word]), tries=1)
-    rule_id = str(created.get("id") or "") if isinstance(created, dict) else ""
-    if not rule_id:
-        raise ChatPlaceError(f"comments_create ответил без id. Правило создано включённым: найдите в кабинете "
-                             f"правило со словом «{word}» и удалите")
-    client.call_retry("comments_change_status", {"commentId": rule_id, "status": "paused"})
-    client.call_retry("comments_update", comment_update_args(cfg, bot_id, rule_id))
+    word = test_word(cfg)
+    rule_id = ""
+    try:
+        created = client.call_retry("comments_create", comment_rule_args(cfg, bot_id, [word]), tries=1)
+        rule_id = str(created.get("id") or "") if isinstance(created, dict) else ""
+        if not rule_id:
+            raise ChatPlaceError("comments_create ответил без id")
+        client.call_retry("comments_change_status", {"commentId": rule_id, "status": "paused"})
+        client.call_retry("comments_update", comment_update_args(cfg, bot_id, rule_id))
+    except ChatPlaceError as exc:
+        off = (f"Выключить: {cli('comment-status', rule_id, 'paused')}" if rule_id
+               else "Найдите в кабинете правило с этим словом и выключите или удалите")
+        raise ChatPlaceError(f"{exc}. Правило ответов (тестовое слово «{word}») могло остаться ВКЛЮЧЁННЫМ. "
+                             f"{off}") from exc
     return rule_id
+
+
+def rename(client: Client, bot_id: str, automation_id: str, word: str, real_word: str) -> None:
+    """Give the automation name the real word instead of the test one; only warn if that did not happen."""
+    try:
+        name = automation_names(client, bot_id)[automation_id]
+        wanted = re.sub(re.escape(word), lambda _: real_word.upper(), name, flags=re.I)
+        client.call_retry("automations_update", {"automationId": automation_id, "name": wanted}, tries=1)
+        done = automation_names(client, bot_id).get(automation_id) == wanted
+    except (ChatPlaceError, KeyError):
+        done = False
+    if not done:
+        LOG.warning("имя воронки %s не переименовано: в нём тестовое слово «%s», слово «%s» впишите в кабинете",
+                    automation_id, word.upper(), real_word.upper())
 
 
 def verify(client: Client, automation_id: str) -> list[str]:
@@ -275,29 +309,41 @@ def create(client: Client, cfg: CodewordConfig, bot_id: str, comment_rule: bool 
     if problems:
         raise ChatPlaceError("конфиг не прошёл проверку: " + "; ".join(problems))
     before = automation_names(client, bot_id)
-    setup_args = quick_setup_args(cfg, bot_id, auto_answers=not comment_rule)
+    word = test_word(cfg)
+    setup_args = quick_setup_args(cfg, bot_id, word, auto_answers=not comment_rule)
+    aid = ""
     try:
         response = client.call_retry("automations_quick_setup", setup_args, tries=1)
         if isinstance(response, dict) and response.get("success") is False:
             raise ChatPlaceError(f"quick_setup отклонён: {response}")
-        aid = new_automation_id(client, bot_id, response, before, cfg.word)
-        # The template is born active: pause it before the first edit.
-        client.call_retry("automations_change_status", {"automationId": aid, "status": "paused"})
+        aid = new_automation_id(client, bot_id, response, before, word)
+        # The template is born active: pause it, and see the pause, before the first edit.
+        pause_confirmed(client, aid)
     except ChatPlaceError as exc:
-        raise ChatPlaceError(f"{exc}. Воронка со словом «{cfg.word}» могла остаться ВКЛЮЧЁННОЙ: проверьте список "
-                             f"(chatplace.py automations) и поставьте её на паузу") from exc
+        off = (f"Выключить: {cli('status', aid, 'paused')}" if aid
+               else "Проверьте список (chatplace.py automations) и поставьте её на паузу")
+        raise ChatPlaceError(f"{exc}. Воронка на тестовом слове «{word}» могла остаться ВКЛЮЧЁННОЙ. {off}") from exc
     LOG.info("automation %s created and paused", aid)
-    clean_p_wrappers(client, aid)
-    for count in range(2, len(all_variants(cfg)) + 1):
-        client.call_retry("automations_triggers_set", triggers_args(cfg, aid, count))
     rule_id = ""
-    if comment_rule:
-        rule_id = create_comment_rule(client, cfg, bot_id)
-        LOG.info("comment rule %s created and paused", rule_id)
+    try:
+        clean_p_wrappers(client, aid)
+        for count in range(1, len(all_variants(cfg)) + 1):
+            client.call_retry("automations_triggers_set", triggers_args(cfg, aid, count))
+        rename(client, bot_id, aid, word, cfg.word)
+        if comment_rule:
+            rule_id = create_comment_rule(client, cfg, bot_id)
+            LOG.info("comment rule %s created and paused", rule_id)
+    except ChatPlaceError as exc:
+        raise ChatPlaceError(f"{exc}\nВоронка {aid} стоит на паузе и собрана не до конца") from exc
     if activate:
-        client.call_retry("automations_change_status", {"automationId": aid, "status": "active"})
-        if rule_id:
-            client.call_retry("comments_change_status", {"commentId": rule_id, "status": "active"})
+        try:
+            client.call_retry("automations_change_status", {"automationId": aid, "status": "active"})
+            if rule_id:
+                client.call_retry("comments_change_status", {"commentId": rule_id, "status": "active"})
+        except ChatPlaceError as exc:
+            off = [cli("status", aid, "paused")] + ([cli("comment-status", rule_id, "paused")] if rule_id else [])
+            raise ChatPlaceError(f"{exc}\nВоронка {aid} на слове «{cfg.word}» уже ВКЛЮЧЕНА или могла включиться, "
+                                 "правило ответов проверьте тоже. Выключить:\n" + "\n".join(off)) from exc
     return aid
 
 
@@ -330,7 +376,7 @@ def main(argv: list[str] | None = None) -> int:
         if not args.bot_id:
             raise ChatPlaceError("нужен --bot-id или переменная CHATPLACE_BOT_ID (id из bots_list)")
         if args.dry_run:
-            for tool, call_args in plan(cfg, args.bot_id, args.comment_rule):
+            for tool, call_args in plan(cfg, args.bot_id, args.comment_rule, args.activate):
                 print(tool, json.dumps(call_args, ensure_ascii=False))
             return 1 if problems else 0
         aid = create(Client.from_env(), cfg, args.bot_id, args.comment_rule, args.activate)

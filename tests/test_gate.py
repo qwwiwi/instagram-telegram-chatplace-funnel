@@ -61,7 +61,7 @@ class Api:
 
 def handler(tool: str, args: dict) -> object:
     if tool == "automations_get_detail":
-        return DETAIL
+        return {"status": "Paused", **DETAIL}
     if tool == "tags_list":
         return []
     if tool.endswith("_create"):
@@ -305,7 +305,7 @@ class ActivateTests(unittest.TestCase):
         self.api.client_words = [self.state.test_word]
         gate.activate(self.client, self.cfg, self.state)
         self.assertEqual(self.transport.args_of("automations_triggers_set")[0]["startMessages"], ["ГАЙД"])
-        self.assertEqual(statuses(self.transport), ["paused", "active"])
+        self.assertEqual(statuses(self.transport), ["paused", "paused", "active"])
         ref = self.transport.args_of("ref_links_create")[0]
         self.assertEqual((ref["slug"], ref["utm"], ref["automationId"]), ("gayd_ig", "instagram", "g1"))
         with self.assertRaises(ChatPlaceError):

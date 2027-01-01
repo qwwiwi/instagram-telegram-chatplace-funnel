@@ -131,7 +131,8 @@ instagram-codewords и chatplace-funnels». Агент сам откроет н�
 
 1. Сделайте бота администратором канала с правом «Добавление подписчиков».
 2. Id канала (`-100XXXXXXXXXX`) – в `.env` как `TELEGRAM_CHANNEL_ID`. Его покажет
-   `python3 skills/chatplace-funnels/scripts/chatplace.py channels --bot-id <ID Telegram-бота>`.
+   `python3 skills/chatplace-funnels/scripts/chatplace.py channels --bot-id <ID Telegram-бота>`. Если у Telegram-части
+   свой ключ: `chatplace.py --key-env CHATPLACE_TG_API_KEY channels --bot-id <ID>`.
 3. `python3 skills/telegram-bot-setup/scripts/tg_api.py check-admin` – должно быть `OK`.
 
 ### Шаг 3. Пригласительная ссылка слова
@@ -179,7 +180,7 @@ python3 skills/chatplace-funnels/scripts/chatplace.py status <ID воронки>
 python3 skills/chatplace-funnels/scripts/gate.py activate gate.json --tested
 ```
 
-Команда ставит настоящее слово, включает воронку и создаёт реф-ссылку `gayd_ig` →
+Команда ставит воронку на паузу, вписывает настоящее слово, включает её и создаёт реф-ссылку `gayd_ig` →
 `https://t.me/your_bot?start=gayd_ig`. Откройте реф-ссылку и пройдите путь ещё раз. Если раньше уже была воронка с этим
 словом, поставьте её на паузу сами.
 
@@ -192,8 +193,8 @@ python3 skills/chatplace-funnels/scripts/codeword.py create funnel.json --bot-id
 python3 skills/chatplace-funnels/scripts/codeword.py create funnel.json --bot-id <ID Instagram-бота> --comment-rule
 ```
 
-Воронка остаётся **на паузе** (ChatPlace создаёт её включённой, скрипт сразу ставит паузу – берите новое слово,
-которое ещё нигде не опубликовано). В `button_link` стоит реф-ссылка бота из шага 5.
+Воронка остаётся **на паузе**. ChatPlace создаёт её включённой, поэтому скрипт заводит её на случайном слове,
+ставит паузу и только потом вписывает настоящее. В `button_link` стоит реф-ссылка бота из шага 5.
 `--comment-rule` делает 15 публичных ответов отдельным правилом, тоже на паузе: для теста включите и его
 (`chatplace.py comment-status <ID правила> active`).
 

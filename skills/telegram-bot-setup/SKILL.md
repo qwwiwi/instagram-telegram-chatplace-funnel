@@ -57,7 +57,8 @@ description: >-
    (`can_invite_users`). Без прав администратора проверка подписки не работает **ни у кого**: бот не видит участников.
 3. Узнайте id канала (`-100XXXXXXXXXX`):
    `python3 skills/chatplace-funnels/scripts/chatplace.py channels --bot-id <ID Telegram-бота в ChatPlace>` – это
-   каналы, которые видит ChatPlace (`chatId`). Id положите в `TELEGRAM_CHANNEL_ID`.
+   каналы, которые видит ChatPlace (`chatId`). Свой ключ у Telegram-части –
+   `chatplace.py --key-env CHATPLACE_TG_API_KEY channels --bot-id <ID>`. Id положите в `TELEGRAM_CHANNEL_ID`.
    (Через `getUpdates` брать id не стоит: пока у бота настроен вебхук ChatPlace, `getUpdates` недоступен.)
 4. Проверка: `python3 skills/telegram-bot-setup/scripts/tg_api.py check-admin` – скажет, администратор ли бот и есть ли право приглашать.
 

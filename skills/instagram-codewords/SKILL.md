@@ -103,7 +103,8 @@ Instagram проверьте в документации ChatPlace.
 1. Заполните `funnel.json` по образцу `skills/chatplace-funnels/examples/codeword.example.json`.
 2. `python3 skills/chatplace-funnels/scripts/codeword.py check funnel.json` – проверка правил (слово, slug, лимиты, ответы).
 3. `... codeword.py create funnel.json --bot-id <ID бота Instagram> --comment-rule --dry-run` – посмотреть список вызовов.
-4. `... codeword.py create funnel.json --bot-id <ID бота Instagram> --comment-rule` – создать. Воронка и правило
+4. `... codeword.py create funnel.json --bot-id <ID бота Instagram> --comment-rule` – создать (воронка рождается на
+   случайном слове, настоящие слова скрипт вписывает после паузы). Воронка и правило
    публичных ответов остаются **на паузе**; скрипт печатает id обоих.
 5. Откройте результат (`chatplace.py detail <id>`) и проверьте тексты, кнопки, написания, ссылку.
 

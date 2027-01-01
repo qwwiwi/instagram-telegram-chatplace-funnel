@@ -63,7 +63,7 @@ class ValidateTests(unittest.TestCase):
 
 class ArgsTests(unittest.TestCase):
     def test_quick_setup_uses_one_spelling_and_base_template(self) -> None:
-        args = codeword.quick_setup_args(good_config(), "BOT")
+        args = codeword.quick_setup_args(good_config(), "BOT", "ГАЙД")
         self.assertEqual(args["startMessages"], ["ГАЙД"])
         self.assertEqual(args["templateType"], "base")
         self.assertEqual(args["triggerType"], ["commentContains", "messageEquals"])
@@ -85,7 +85,7 @@ class ArgsTests(unittest.TestCase):
 class Api:
     """ChatPlace stand-in: quick_setup adds the funnels in ``born`` to the ones in ``old``."""
 
-    def __init__(self, old: tuple[str, ...] = ("Другая",), born: tuple[str, ...] = ("«ГАЙД» to Direct or Comment",),
+    def __init__(self, old: tuple[str, ...] = ("Другая",), born: tuple[str, ...] = ("«WORD» to Direct or Comment",),
                  answer_id: str = "") -> None:
         self.funnels = [{"id": f"old-{i}", "name": n} for i, n in enumerate(old)]
         self.born = [{"id": f"auto-{i + 1}", "name": n} for i, n in enumerate(born)]
@@ -93,6 +93,9 @@ class Api:
 
     def __call__(self, tool: str, args: dict) -> object:
         if tool == "automations_quick_setup":
+            # ChatPlace puts the word it got into the name, upper-cased
+            word = args["startMessages"][0].upper()
+            self.born = [{**f, "name": f["name"].replace("WORD", word)} for f in self.born]
             self.funnels = self.funnels + self.born
             return {"success": True, **({"automationId": self.answer_id} if self.answer_id else {})}
         if tool == "automations_list":
@@ -110,8 +113,9 @@ class CreateFlowTests(unittest.TestCase):
         self.assertEqual(aid, "auto-1")
         self.assertEqual(transport.tools(), [
             "automations_list", "automations_quick_setup", "automations_list", "automations_change_status",
-            "automations_get_detail", "automations_messages_update", "automations_triggers_set",
-            "automations_triggers_set"])
+            "automations_get_detail", "automations_get_detail", "automations_messages_update",
+            "automations_triggers_set", "automations_triggers_set", "automations_triggers_set",
+            "automations_list", "automations_update", "automations_list"])
         self.assertEqual(transport.args_of("automations_messages_update"), [{"messageId": "m1", "text": "Привет"}])
         self.assertEqual(transport.args_of("automations_change_status"),
                          [{"automationId": "auto-1", "status": "paused"}])
@@ -143,13 +147,14 @@ class CreateFlowTests(unittest.TestCase):
         self.assertNotIn("automations_triggers_set", transport.tools())
 
     def test_two_new_funnels_are_told_apart_by_the_word_in_any_case(self) -> None:
-        client, _ = make_client(Api(born=("Чужая", "«Гайд» to Direct or Comment")))
+        client, _ = make_client(Api(born=("Чужая", "«WORD» to Direct or Comment")))
         self.assertEqual(codeword.create(client, good_config(), "BOT"), "auto-2")
 
     def test_id_from_quick_setup_answer_is_used(self) -> None:
         client, transport = make_client(Api(answer_id="from-answer"))
         self.assertEqual(codeword.create(client, good_config(), "BOT"), "from-answer")
-        self.assertEqual(transport.tools().count("automations_list"), 1)
+        self.assertEqual(transport.tools()[:3], ["automations_list", "automations_quick_setup",
+                                                 "automations_change_status"])
 
 
 class PauseFailureTests(unittest.TestCase):
